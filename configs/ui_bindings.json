@@ -1,0 +1,203 @@
+{
+  "ui_schema_version": "1.0.0",
+  "project": "contestador",
+  "principles": [
+    "UI != BUSINESS LOGIC",
+    "BINDING != IMPLEMENTATION",
+    "ZERO DECORATIVE BUTTONS"
+  ],
+  "bindings": [
+    {
+      "component_id": "btn-iniciar",
+      "label": "Iniciar",
+      "event": "click",
+      "capability": "api_loop_start",
+      "method": "POST",
+      "endpoint": "/api/loop/start"
+    },
+    {
+      "component_id": "btn-pausar",
+      "label": "Pausar",
+      "event": "click",
+      "capability": "api_loop_pause",
+      "method": "POST",
+      "endpoint": "/api/loop/pause"
+    },
+    {
+      "component_id": "btn-reanudar",
+      "label": "Reanudar",
+      "event": "click",
+      "capability": "api_loop_resume",
+      "method": "POST",
+      "endpoint": "/api/loop/resume"
+    },
+    {
+      "component_id": "btn-detener",
+      "label": "Detener",
+      "event": "click",
+      "capability": "api_loop_stop",
+      "method": "POST",
+      "endpoint": "/api/loop/stop"
+    },
+    {
+      "component_id": "btn-cambiar-ruta",
+      "label": "Cambiar ruta",
+      "event": "click",
+      "capability": "ui_focus_workspace_and_update",
+      "method": "POST",
+      "endpoint": "/api/workspace"
+    },
+    {
+      "component_id": "btn-validar",
+      "label": "Validar",
+      "event": "click",
+      "capability": "api_validate_system",
+      "method": "POST",
+      "endpoint": "/api/validate"
+    },
+    {
+      "component_id": "btn-copiar-objetivo",
+      "label": "Copiar objetivo",
+      "event": "click",
+      "capability": "api_compile_objective",
+      "method": "POST",
+      "endpoint": "/api/objective/compile"
+    },
+    {
+      "component_id": "btn-ver-revision",
+      "label": "Ver revisión",
+      "event": "click",
+      "capability": "api_get_reviews",
+      "method": "GET",
+      "endpoint": "/api/reviews"
+    },
+    {
+      "component_id": "btn-abrir-comet",
+      "label": "Abrir Comet",
+      "event": "click",
+      "capability": "api_launch_external",
+      "method": "POST",
+      "endpoint": "/api/launch/comet"
+    },
+    {
+      "component_id": "btn-abrir-hermes",
+      "label": "Abrir Hermes",
+      "event": "click",
+      "capability": "api_launch_external",
+      "method": "POST",
+      "endpoint": "/api/launch/hermes"
+    },
+    {
+      "component_id": "btn-abrir-chatgpt",
+      "label": "Abrir ChatGPT",
+      "event": "click",
+      "capability": "api_launch_external",
+      "method": "POST",
+      "endpoint": "/api/launch/chatgpt"
+    },
+    {
+      "component_id": "geo-route-AUTO_SAFE",
+      "label": "AUTO_SAFE",
+      "event": "click",
+      "capability": "api_set_geo_route",
+      "method": "POST",
+      "endpoint": "/api/geo/select"
+    },
+    {
+      "component_id": "geo-route-AUDIT",
+      "label": "AUDIT",
+      "event": "click",
+      "capability": "api_set_geo_route",
+      "method": "POST",
+      "endpoint": "/api/geo/select"
+    },
+    {
+      "component_id": "geo-route-PLAN",
+      "label": "PLAN",
+      "event": "click",
+      "capability": "api_set_geo_route",
+      "method": "POST",
+      "endpoint": "/api/geo/select"
+    },
+    {
+      "component_id": "geo-route-CODE",
+      "label": "CODE",
+      "event": "click",
+      "capability": "api_set_geo_route",
+      "method": "POST",
+      "endpoint": "/api/geo/select"
+    },
+    {
+      "component_id": "geo-route-VALIDATE",
+      "label": "VALIDATE",
+      "event": "click",
+      "capability": "api_set_geo_route",
+      "method": "POST",
+      "endpoint": "/api/geo/select"
+    },
+    {
+      "component_id": "geo-route-DIVERGE",
+      "label": "DIVERGE",
+      "event": "click",
+      "capability": "api_set_geo_route",
+      "method": "POST",
+      "endpoint": "/api/geo/select"
+    },
+    {
+      "component_id": "geo-route-RED_REVIEW",
+      "label": "RED_REVIEW",
+      "event": "click",
+      "capability": "api_set_geo_route",
+      "method": "POST",
+      "endpoint": "/api/geo/select"
+    },
+    {
+      "component_id": "toggle-evidence-rule",
+      "label": "Regla: cada ítem pasa a [x] solo con evidencia",
+      "event": "change",
+      "capability": "api_set_evidence_rule",
+      "method": "POST",
+      "endpoint": "/api/checklist/rule"
+    },
+    {
+      "component_id": "btn-add-checklist",
+      "label": "Añadir ítems a checklist",
+      "event": "click",
+      "capability": "api_update_checklist",
+      "method": "POST",
+      "endpoint": "/api/checklist/items"
+    },
+    {
+      "component_id": "btn-verify-evidence",
+      "label": "Auditar evidencia de checklist",
+      "event": "click",
+      "capability": "api_audit_checklist_evidence",
+      "method": "POST",
+      "endpoint": "/api/checklist/audit"
+    },
+    {
+      "component_id": "btn-deep-research",
+      "label": "Ejecutar Deep Research",
+      "event": "click",
+      "capability": "api_perplexity_research",
+      "method": "POST",
+      "endpoint": "/api/perplexity/research"
+    },
+    {
+      "component_id": "btn-ingest-comet",
+      "label": "Inyectar hallazgos al bucle",
+      "event": "click",
+      "capability": "api_perplexity_ingest",
+      "method": "POST",
+      "endpoint": "/api/perplexity/ingest"
+    },
+    {
+      "component_id": "btn-uibinder-audit",
+      "label": "Auditar UI Binder",
+      "event": "click",
+      "capability": "api_uibinder_audit",
+      "method": "POST",
+      "endpoint": "/api/uibinder/audit"
+    }
+  ]
+}

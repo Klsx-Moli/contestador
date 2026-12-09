@@ -1,0 +1,93 @@
+{
+  "default_route": "AUTO_SAFE",
+  "allow_none_override": true,
+  "routes": {
+    "AUTO_SAFE": {
+      "id": "AUTO_SAFE",
+      "label": "AUTO_SAFE",
+      "title": "Ruta GEO Adaptativa (Activa por defecto)",
+      "risk": "GREEN",
+      "pipeline": ["AUDIT", "PLAN", "CODE", "VALIDATE"],
+      "requires_gate": false,
+      "auto_authorize_workspace_code": true,
+      "description": "Clasifica el objetivo automáticamente: ejecuta inspección AUDIT, traza PLAN reversible, aplica cambios acotados al workspace y exige VALIDATE + UI Binder antes de cerrar [x]. Si detecta peligro de sistema, escala a RED_REVIEW.",
+      "recommended_model": "deepseek-v4.1-flash-free",
+      "perplexity_mode": "auto_on_uncertainty"
+    },
+    "AUDIT": {
+      "id": "AUDIT",
+      "label": "AUDIT",
+      "title": "Inspección Read-Only con Evidencia",
+      "risk": "GREEN",
+      "pipeline": ["AUDIT"],
+      "requires_gate": false,
+      "read_only": true,
+      "description": "Inspecciona el estado real sin modificar archivos. Distingue hechos (archivo:línea), inferencias, incertidumbres y recomendaciones.",
+      "recommended_model": "kimi-k2.5-free",
+      "perplexity_mode": "citation_verify"
+    },
+    "PLAN": {
+      "id": "PLAN",
+      "label": "PLAN",
+      "title": "Diseño Reversible con Backup y Rollback",
+      "risk": "GREEN",
+      "pipeline": ["AUDIT", "PLAN"],
+      "requires_gate": false,
+      "read_only": true,
+      "description": "Diseña el cambio mínimo efectivo sin ejecutarlo, definiendo checklist verificable, estrategia de backup y comandos exactos de rollback.",
+      "recommended_model": "hermes-4-70b-free",
+      "perplexity_mode": "deep_research_medium"
+    },
+    "CODE": {
+      "id": "CODE",
+      "label": "CODE",
+      "title": "Implementación Acotada en Worktree",
+      "risk": "YELLOW",
+      "pipeline": ["CODE", "VALIDATE"],
+      "requires_gate": true,
+      "gate_token": "AUTHORIZE_GEO_CODE_WORKTREE_PHASE",
+      "read_only": false,
+      "description": "Ejecuta modificaciones de código estrictamente dentro del workspace autorizado y exige tests + UI Binder para cada ítem [x].",
+      "recommended_model": "qwen3-coder-32b-free",
+      "perplexity_mode": "fast_docs"
+    },
+    "VALIDATE": {
+      "id": "VALIDATE",
+      "label": "VALIDATE",
+      "title": "Verificación Empírica y Anti-Goodhart",
+      "risk": "GREEN",
+      "pipeline": ["VALIDATE"],
+      "requires_gate": true,
+      "gate_token": "AUTHORIZE_GEO_VALIDATION_EXECUTION",
+      "read_only": true,
+      "description": "Ejecuta suites de tests reales, verifica bindings UI Binder (BOUND/UNBOUND/BROKEN) y audita que ningún [x] carezca de comando y exit=0.",
+      "recommended_model": "flint-40b-free",
+      "perplexity_mode": "off"
+    },
+    "DIVERGE": {
+      "id": "DIVERGE",
+      "label": "DIVERGE",
+      "title": "Exploración No Lineal + Crítica Rigurosa",
+      "risk": "YELLOW",
+      "pipeline": ["DIVERGE", "RED_REVIEW", "VALIDATE"],
+      "requires_gate": false,
+      "read_only": true,
+      "description": "Genera 3 arquitecturas o soluciones ortogonales de alta originalidad apoyadas en Perplexity Deep Research, seguidas de filtro crítico antes de aceptar ninguna.",
+      "recommended_model": "minimax-m2-free",
+      "perplexity_mode": "deep_research_high"
+    },
+    "RED_REVIEW": {
+      "id": "RED_REVIEW",
+      "label": "RED_REVIEW",
+      "title": "Auditoría de Alto Riesgo y Fronteras de Seguridad",
+      "risk": "RED",
+      "pipeline": ["RED_REVIEW"],
+      "requires_gate": true,
+      "gate_token": "AUTHORIZE_GEO_GRAPHICS_STACK_PHASE",
+      "read_only": true,
+      "description": "Bloquea mutaciones automáticas. Evalúa operaciones sensibles (sistema, arranque, drivers, paquetes, credenciales) con matriz RISK / COMPATIBILITY / ROLLBACK.",
+      "recommended_model": "nemotron-ultra-free",
+      "perplexity_mode": "deep_research_xhigh"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+schema_version: "1.1"
+name: "contestador-geo-control-plane"
+status: "ACTIVE_BY_DEFAULT"
+default_route: "AUTO_SAFE"
+purpose: "Orquestacion autonoma con bucle auto-continue, regla estricta de evidencia [x], UI Binder y Perplexity Deep Research"
+routes:
+  - "AUTO_SAFE"
+  - "AUDIT"
+  - "PLAN"
+  - "DOCS"
+  - "CODE"
+  - "VALIDATE"
+  - "DIVERGE"
+  - "RED_REVIEW"
+risk_vocabulary:
+  - "GREEN"
+  - "YELLOW"
+  - "ORANGE"
+  - "RED"
+gates:
+  workspace_doc_write: "AUTHORIZE_GEO_WORKSPACE_DOC_WRITE"
+  validation_execution: "AUTHORIZE_GEO_VALIDATION_EXECUTION"
+  code_worktree_phase: "AUTHORIZE_GEO_CODE_WORKTREE_PHASE"
+  package_change_phase: "AUTHORIZE_GEO_PACKAGE_CHANGE_PHASE"
+  graphics_stack_phase: "AUTHORIZE_GEO_GRAPHICS_STACK_PHASE"
+evidence_rule:
+  enabled_by_default: true
+  layers:
+    - "agent_system"
+    - "loop_prompt"
+    - "web_option"
+  required_format: "- [x] <item> — EVIDENCIA: cmd='<comando>' | exit=<codigo> | ref='<archivo:linea_o_url>' | obs='<resultado_observable>'"
+public_exclusions:
+  - "14_BACKUPS/"
+  - "runtime/"
+  - "logs/"
+  - ".env"
+  - "tokens"
+  - "API keys"
+  - "credentials"

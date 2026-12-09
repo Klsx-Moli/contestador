@@ -1,0 +1,18 @@
+{
+  "project": "contestador",
+  "version": "1.1.0",
+  "phase": "V1.1_COMPLETE_VERIFIED",
+  "default_geo_route": "AUTO_SAFE",
+  "evidence_rule": {
+    "enabled": true,
+    "sites": ["agent_system", "loop_prompt", "web_option"]
+  },
+  "integrations": {
+    "opencode": "ACTIVE_CLIENT_AND_EMBEDDED_SHIM",
+    "perplexity_comet": "ON",
+    "perplexity_deep_research": "AGENT_API_V1_AND_MCP_READY",
+    "uibinder": "AST_AND_DOM_VERIFIER_ACTIVE",
+    "reviewer": "flint-40b-free",
+    "free_models_count": 13
+  }
+}

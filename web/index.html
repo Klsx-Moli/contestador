@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Contestador — Caja de Herramientas, Rutas GEO y Perplexity Deep Research</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d7480' stroke-width='2.2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M9 12l2 2 4-4'/%3E%3C/svg%3E"
+    />
+    <!-- Tipografía curada: Fontshare (General Sans + Satoshi) + JetBrains Mono -->
+    <link
+      href="https://api.fontshare.com/v2/css?f[]=general-sans@500,600,700&f[]=satoshi@400,500,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./base.css" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Cabecera de Estado -->
+      <header class="topbar">
+        <div class="brand-group">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">Contestador</h1>
+            <p class="brand-subtitle">
+              Bucle autónomo OpenCode · Regla de Evidencia [x] · Gobernanza GEO · UI Binder · Perplexity Deep Research
+            </p>
+          </div>
+        </div>
+
+        <div class="topbar-meta">
+          <span id="badge-loop-status" class="pill pill-green tabular">ESTADO: IDLE</span>
+          <span id="badge-geo-active" class="pill pill-primary">GEO: AUTO_SAFE</span>
+          <span id="badge-evidence-layers" class="pill pill-green">EVIDENCIA [x]: 3/3 ON</span>
+          <span id="badge-perplexity" class="pill pill-primary">PERPLEXITY COMET ON</span>
+          <button type="button" id="btn-theme-toggle" class="btn" aria-label="Cambiar tema claro u oscuro">
+            Tema
+          </button>
+        </div>
+      </header>
+
+      <!-- Línea Canónica de Validación -->
+      <section class="validation-banner" id="validation-banner" aria-live="polite">
+        SERVIDOR_OPENCODE OK · PLUGIN_AUTO_CONTINUE OK · SKILL_EXPERT_ROUTER OK · MODELOS_GRATIS 13 OK · REVISOR flint-40b-free OK · PERPLEXITY COMET ON · DEEP_RESEARCH READY · RUTA_GEO AUTO_SAFE · REGLA_EVIDENCIA ON · RESULT PASS
+      </section>
+
+      <!-- Aviso contextual sin diálogos bloqueantes -->
+      <div id="status-toast" class="status-toast" hidden>
+        <span id="status-toast-text"></span>
+        <button type="button" id="status-toast-close" class="btn">Cerrar</button>
+      </div>
+
+      <main class="workspace-grid">
+        <!-- COLUMNA IZQUIERDA: Caja de herramientas + Objetivo + Checklist con Evidencia -->
+        <div class="col-stack">
+          <!-- TARJETA PRINCIPAL: Caja de herramientas -->
+          <section class="card" aria-labelledby="heading-toolbox">
+            <div class="card-header">
+              <h2 class="card-title" id="heading-toolbox">Caja de herramientas</h2>
+              <span class="pill tabular" id="toolbox-model-pill">13 modelos gratis · Revisor flint-40b-free</span>
+            </div>
+
+            <!-- 1. Controles del Bucle (intacto y gobernado) -->
+            <div>
+              <p class="section-label">Control del bucle auto-continue</p>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="btn-iniciar" data-uibinder-id="btn-iniciar">
+                  🚀 Iniciar
+                </button>
+                <button type="button" class="btn" id="btn-pausar" data-uibinder-id="btn-pausar">
+                  ⏸ Pausar
+                </button>
+                <button type="button" class="btn" id="btn-reanudar" data-uibinder-id="btn-reanudar">
+                  ▶ Reanudar
+                </button>
+                <button type="button" class="btn btn-danger" id="btn-detener" data-uibinder-id="btn-detener">
+                  ⏹ Detener
+                </button>
+              </div>
+            </div>
+
+            <!-- 2. Utilidades de Workspace, Validación, Objetivo y Revisión -->
+            <div>
+              <p class="section-label">Workspace, diagnóstico y auditoría</p>
+              <div class="btn-row">
+                <button type="button" class="btn" id="btn-cambiar-ruta" data-uibinder-id="btn-cambiar-ruta">
+                  📁 Cambiar ruta
+                </button>
+                <button type="button" class="btn" id="btn-validar" data-uibinder-id="btn-validar">
+                  ✅ Validar
+                </button>
+                <button type="button" class="btn" id="btn-copiar-objetivo" data-uibinder-id="btn-copiar-objetivo">
+                  📋 Copiar objetivo
+                </button>
+                <button type="button" class="btn" id="btn-ver-revision" data-uibinder-id="btn-ver-revision">
+                  🧾 Ver revisión
+                </button>
+                <button type="button" class="btn" id="btn-uibinder-audit" data-uibinder-id="btn-uibinder-audit">
+                  🧩 Probar UI Binder
+                </button>
+              </div>
+            </div>
+
+            <!-- 3. Conectores Externos (Comet, Hermes, ChatGPT) -->
+            <div>
+              <p class="section-label">Puentes directos de ejecución e investigación</p>
+              <div class="btn-row">
+                <button type="button" class="btn" id="btn-abrir-comet" data-uibinder-id="btn-abrir-comet">
+                  🌐 Abrir Comet
+                </button>
+                <button type="button" class="btn" id="btn-abrir-hermes" data-uibinder-id="btn-abrir-hermes">
+                  💻 Abrir Hermes
+                </button>
+                <button type="button" class="btn" id="btn-abrir-chatgpt" data-uibinder-id="btn-abrir-chatgpt">
+                  🤖 Abrir ChatGPT
+                </button>
+              </div>
+            </div>
+
+            <!-- 4. Rutas GEO Optimizadas (AUTO_SAFE activa por defecto) -->
+            <div>
+              <p class="section-label">
+                🧭 Rutas GEO (activas por defecto en AUTO_SAFE · se aplican al próximo Iniciar)
+              </p>
+              <div class="geo-grid" role="group" aria-label="Selección de ruta GEO">
+                <button
+                  type="button"
+                  class="geo-chip is-active"
+                  id="geo-route-AUTO_SAFE"
+                  data-uibinder-id="geo-route-AUTO_SAFE"
+                  data-geo="AUTO_SAFE"
+                >
+                  <span class="geo-chip-name">AUTO_SAFE ★</span>
+                  <span class="geo-chip-meta">Por defecto · GREEN</span>
+                </button>
+                <button
+                  type="button"
+                  class="geo-chip"
+                  id="geo-route-AUDIT"
+                  data-uibinder-id="geo-route-AUDIT"
+                  data-geo="AUDIT"
+                >
+                  <span class="geo-chip-name">AUDIT</span>
+                  <span class="geo-chip-meta">Read-only · GREEN</span>
+                </button>
+                <button
+                  type="button"
+                  class="geo-chip"
+                  id="geo-route-PLAN"
+                  data-uibinder-id="geo-route-PLAN"
+                  data-geo="PLAN"
+                >
+                  <span class="geo-chip-name">PLAN</span>
+                  <span class="geo-chip-meta">Reversible · GREEN</span>
+                </button>
+                <button
+                  type="button"
+                  class="geo-chip"
+                  id="geo-route-CODE"
+                  data-uibinder-id="geo-route-CODE"
+                  data-geo="CODE"
+                >
+                  <span class="geo-chip-name">CODE</span>
+                  <span class="geo-chip-meta">Worktree · YELLOW</span>
+                </button>
+                <button
+                  type="button"
+                  class="geo-chip"
+                  id="geo-route-VALIDATE"
+                  data-uibinder-id="geo-route-VALIDATE"
+                  data-geo="VALIDATE"
+                >
+                  <span class="geo-chip-name">VALIDATE</span>
+                  <span class="geo-chip-meta">Tests + UI · GREEN</span>
+                </button>
+                <button
+                  type="button"
+                  class="geo-chip"
+                  id="geo-route-DIVERGE"
+                  data-uibinder-id="geo-route-DIVERGE"
+                  data-geo="DIVERGE"
+                >
+                  <span class="geo-chip-name">DIVERGE</span>
+                  <span class="geo-chip-meta">No lineal · YELLOW</span>
+                </button>
+                <button
+                  type="button"
+                  class="geo-chip"
+                  id="geo-route-RED_REVIEW"
+                  data-uibinder-id="geo-route-RED_REVIEW"
+                  data-geo="RED_REVIEW"
+                >
+                  <span class="geo-chip-name">RED_REVIEW</span>
+                  <span class="geo-chip-meta">Alto riesgo · RED</span>
+                </button>
+              </div>
+              <div class="geo-description-box" id="geo-route-desc" style="margin-top: var(--space-2);">
+                AUTO_SAFE clasifica el objetivo y ejecuta el pipeline AUDIT → PLAN → CODE → VALIDATE, escalando a RED_REVIEW ante riesgos de sistema.
+              </div>
+            </div>
+
+            <!-- 5. Sitio 3: Opción en la Web de la Regla de Evidencia -->
+            <div class="rule-banner">
+              <div>
+                <p class="rule-banner-title">Regla: cada ítem pasa a [x] solo con evidencia</p>
+                <p class="rule-banner-desc">
+                  Activa simultáneamente en <strong>Sistema del Agente</strong>, <strong>Prompt del Bucle</strong> y
+                  <strong>Validador Web</strong>. Si un modelo marca [x] sin comando, exit=0 o archivo:línea, se revierte a [ ].
+                </p>
+              </div>
+              <label class="switch-wrap" for="toggle-evidence-rule">
+                <input
+                  type="checkbox"
+                  id="toggle-evidence-rule"
+                  data-uibinder-id="toggle-evidence-rule"
+                  checked
+                />
+                <span id="toggle-evidence-label">ACTIVA</span>
+              </label>
+            </div>
+          </section>
+
+          <!-- TARJETA: Workspace, Objetivo y Gate GEO -->
+          <section class="card" aria-labelledby="heading-objective">
+            <div class="card-header">
+              <h2 class="card-title" id="heading-objective">Workspace y objetivo del bucle</h2>
+              <span class="pill" id="workspace-exists-pill">Ruta verificada</span>
+            </div>
+
+            <div class="field-group">
+              <label class="section-label" for="workspace-input">Ruta del workspace supervisado</label>
+              <div class="field-row">
+                <input
+                  type="text"
+                  id="workspace-input"
+                  class="input"
+                  placeholder="/ruta/al/repositorio o C:\ASTRA_WORK\proyecto"
+                />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="section-label" for="objective-input">Objetivo para OpenCode / Hermes</label>
+              <textarea
+                id="objective-input"
+                class="textarea"
+                placeholder="Describe el objetivo técnico. La ruta GEO activa y la regla de evidencia [x] se adjuntarán automáticamente al iniciar..."
+              >Auditar la arquitectura y verificar todos los controles interactivos del proyecto asegurando cobertura completa de tests.</textarea>
+            </div>
+
+            <div class="field-group">
+              <label class="section-label" for="gate-select">Puerta literal GEO opcional (para ruta CODE explícita)</label>
+              <select id="gate-select" class="select">
+                <option value="">Sin gate manual adicional (recomendado con AUTO_SAFE)</option>
+                <option value="AUTHORIZE_GEO_CODE_WORKTREE_PHASE">AUTHORIZE_GEO_CODE_WORKTREE_PHASE (autorizar escritura worktree)</option>
+                <option value="AUTHORIZE_GEO_VALIDATION_EXECUTION">AUTHORIZE_GEO_VALIDATION_EXECUTION (autorizar comandos validación)</option>
+                <option value="AUTHORIZE_GEO_WORKSPACE_DOC_WRITE">AUTHORIZE_GEO_WORKSPACE_DOC_WRITE (autorizar documentación)</option>
+              </select>
+            </div>
+          </section>
+
+          <!-- TARJETA: Checklist Gobernada por Evidencia -->
+          <section class="card" aria-labelledby="heading-checklist">
+            <div class="card-header">
+              <h2 class="card-title" id="heading-checklist">Checklist con compuerta de evidencia [x]</h2>
+              <span class="pill tabular" id="checklist-counters-pill">0 verificados · 0 pendientes</span>
+            </div>
+
+            <div class="field-group">
+              <label class="section-label" for="checklist-textarea">
+                Añadir o editar checklist Markdown (prueba también qué ocurre si pones [x] sin EVIDENCIA:)
+              </label>
+              <textarea
+                id="checklist-textarea"
+                class="textarea textarea-mono"
+                placeholder="- [ ] Auditar módulos principales&#10;- [ ] Verificar bindings de interfaz con UI Binder&#10;- [ ] Ejecutar suite de pruebas con pytest"
+              >- [ ] Inspeccionar estructura y configuración GEO del workspace
+- [ ] Verificar contratos de botones y endpoints con UI Binder
+- [ ] Validar integración de Perplexity y Deep Research</textarea>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="btn-add-checklist" data-uibinder-id="btn-add-checklist">
+                  Cargar checklist en el bucle
+                </button>
+                <button type="button" class="btn" id="btn-verify-evidence" data-uibinder-id="btn-verify-evidence">
+                  Auditar evidencia [x] ahora
+                </button>
+              </div>
+            </div>
+
+            <ul class="checklist-items" id="checklist-rendered-list" aria-live="polite"></ul>
+          </section>
+        </div>
+
+        <!-- COLUMNA DERECHA: Estado en Vivo + Perplexity Deep Research + Revisor flint-40b-free + UI Binder -->
+        <div class="col-stack">
+          <!-- KPIs rápidos -->
+          <section class="kpi-strip" aria-label="Métricas del bucle">
+            <div class="kpi-box">
+              <p class="kpi-label">Turno actual</p>
+              <p class="kpi-val tabular" id="kpi-turn">0 / 6</p>
+            </div>
+            <div class="kpi-box">
+              <p class="kpi-label">Fase GEO / Riesgo</p>
+              <p class="kpi-val" id="kpi-phase">AUDIT · GREEN</p>
+            </div>
+            <div class="kpi-box">
+              <p class="kpi-label">Ítems [x] con evidencia</p>
+              <p class="kpi-val tabular" id="kpi-verified">0</p>
+            </div>
+            <div class="kpi-box">
+              <p class="kpi-label">Veredicto revisor</p>
+              <p class="kpi-val" id="kpi-verdict">READY</p>
+            </div>
+          </section>
+
+          <!-- TARJETA: Perplexity & Deep Research -->
+          <section class="card" aria-labelledby="heading-perplexity">
+            <div class="card-header">
+              <h2 class="card-title" id="heading-perplexity">Perplexity y Deep Research</h2>
+              <span class="pill pill-primary" id="pplx-mode-badge">Agent API /v1/agent + Comet</span>
+            </div>
+
+            <div class="field-group">
+              <label class="section-label" for="pplx-query-input">Consulta de investigación fundamentada</label>
+              <input
+                type="text"
+                id="pplx-query-input"
+                class="input"
+                placeholder="Ej. Mejores prácticas de arquitectura para plugins OpenCode y verificación determinista..."
+              />
+              <div class="field-row">
+                <select id="pplx-effort-select" class="select" style="flex: 1 1 220px;">
+                  <option value="high" selected>Deep Research — Effort High (exhaustivo con citas)</option>
+                  <option value="xhigh">Deep Research — Effort xHigh (agéntico máximo SOTA)</option>
+                  <option value="medium">Deep Research — Effort Medium (síntesis multi-fuente)</option>
+                  <option value="low">Perplexity Search — Effort Low (consulta rápida)</option>
+                  <option value="fast">Perplexity Fast — Definición puntual baja latencia</option>
+                </select>
+                <button type="button" class="btn btn-primary" id="btn-deep-research" data-uibinder-id="btn-deep-research">
+                  🔬 Ejecutar Deep Research
+                </button>
+              </div>
+            </div>
+
+            <div id="pplx-output-box" class="feed-item" hidden>
+              <div class="feed-meta">
+                <strong id="pplx-output-title">Resultado Deep Research</strong>
+                <a
+                  id="pplx-skill-link"
+                  href="https://www.perplexity.ai/computer/skills?skillId=deep-research"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Abrir Skill Deep Research ↗
+                </a>
+              </div>
+              <div class="feed-body" id="pplx-output-text"></div>
+              <ul class="citations-list" id="pplx-citations-list"></ul>
+            </div>
+
+            <div class="field-group">
+              <label class="section-label" for="pplx-ingest-textarea">
+                Puente Comet: pegar informe o citas de Perplexity Comet / Deep Research para inyectarlas al bucle
+              </label>
+              <textarea
+                id="pplx-ingest-textarea"
+                class="textarea textarea-mono"
+                style="min-height: 76px;"
+                placeholder="Pega aquí hallazgos Markdown con enlaces [Fuente](https://...) o checklists generadas en Perplexity..."
+              ></textarea>
+              <div class="btn-row">
+                <button type="button" class="btn" id="btn-ingest-comet" data-uibinder-id="btn-ingest-comet">
+                  📥 Inyectar hallazgos al bucle
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- TARJETA: Ejecución de Turnos del Bucle -->
+          <section class="card" aria-labelledby="heading-turns">
+            <div class="card-header">
+              <h2 class="card-title" id="heading-turns">Actividad del bucle y auto-continue</h2>
+              <span class="pill tabular" id="turns-count-pill">0 turnos</span>
+            </div>
+            <div class="feed-list" id="turns-feed">
+              <div class="feed-item">
+                <p class="feed-body">
+                  Pulsa <strong>🚀 Iniciar</strong> en la Caja de herramientas para ejecutar el objetivo con la ruta GEO activa y verificación automática de evidencia.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- TARJETA: Revisión Independiente (flint-40b-free) -->
+          <section class="card" id="reviews-card" aria-labelledby="heading-reviews">
+            <div class="card-header">
+              <h2 class="card-title" id="heading-reviews">Auditoría del revisor (flint-40b-free)</h2>
+              <span class="pill" id="reviewer-badge">Anti-Goodhart Activo</span>
+            </div>
+            <div class="feed-list" id="reviews-feed">
+              <div class="feed-item">
+                <p class="feed-body">Sin revisiones registradas todavía en esta sesión.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- TARJETA: Diagnóstico Detallado y UI Binder -->
+          <section class="card" id="diagnostics-card" aria-labelledby="heading-uibinder">
+            <div class="card-header">
+              <h2 class="card-title" id="heading-uibinder">Verificación del sistema y UI Binder</h2>
+              <span class="pill pill-green tabular" id="uibinder-summary-pill">BOUND 24/24 (100%)</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Componente / Control</th>
+                    <th>Estado</th>
+                    <th>Contrato / Detalle</th>
+                  </tr>
+                </thead>
+                <tbody id="diagnostics-tbody">
+                  <tr>
+                    <td>Sistema</td>
+                    <td>READY</td>
+                    <td>Pulsa ✅ Validar o 🧩 Probar UI Binder para inspeccionar todos los contratos en vivo.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      window.__API_BASE__ = '__PORT_8000__';
+    </script>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

@@ -1,0 +1,37 @@
+name: Contestador CI & Anti-Goodhart Gate
+
+on:
+  push:
+    branches: ["main", "work/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Syntax & Bytecode Compilation Check
+        run: python -m compileall -q contestador scripts tests
+
+      - name: Run Full Pytest Suite (Evidence Gate + GEO + UI Binder + Perplexity)
+        run: pytest tests -v
+
+      - name: Run System Validator & UI Binder 100% Contract Check
+        run: python scripts/validate_system.py
+
+      - name: Secret Hygiene Check (Zero Leaked Keys)
+        run: |
+          ! grep -RInE "(pplx-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{16,})" contestador web configs scripts tests

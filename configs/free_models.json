@@ -1,0 +1,116 @@
+{
+  "catalog_version": "2026.12",
+  "policy": "FREE_ONLY_DEFAULT",
+  "reviewer": {
+    "id": "flint-40b-free",
+    "provider": "nous-hermes-free",
+    "role": "independent_evidence_and_risk_reviewer",
+    "strict_evidence_gate": true
+  },
+  "models": [
+    {
+      "id": "flint-40b-free",
+      "name": "Flint 40B Free",
+      "provider": "nous-free",
+      "context_window": 131072,
+      "recommended_geo_routes": ["VALIDATE", "RED_REVIEW", "AUDIT"],
+      "specialty": "Revisor determinista de evidencia [x], contratos y riesgos"
+    },
+    {
+      "id": "deepseek-v4.1-flash-free",
+      "name": "DeepSeek V4.1 Flash Free",
+      "provider": "opencode-free",
+      "context_window": 163840,
+      "recommended_geo_routes": ["CODE", "VALIDATE"],
+      "specialty": "Ejecución rápida en paralelo, refactorización y tests"
+    },
+    {
+      "id": "glm-5.3-flash-free",
+      "name": "GLM 5.3 Flash Free",
+      "provider": "opencode-free",
+      "context_window": 200000,
+      "recommended_geo_routes": ["AUDIT", "VALIDATE"],
+      "specialty": "QA visual/UI Binder, inspección rápida de componentes"
+    },
+    {
+      "id": "qwen3-coder-32b-free",
+      "name": "Qwen3 Coder 32B Free",
+      "provider": "openrouter-free",
+      "context_window": 131072,
+      "recommended_geo_routes": ["CODE"],
+      "specialty": "Implementación limpia en Python, TypeScript y Bash"
+    },
+    {
+      "id": "hermes-4-70b-free",
+      "name": "Nous Hermes 4 70B Free",
+      "provider": "nous-free",
+      "context_window": 131072,
+      "recommended_geo_routes": ["PLAN", "DIVERGE", "AUDIT"],
+      "specialty": "Planificación multi-paso, seguimiento estricto de instrucciones y divergencia creativa"
+    },
+    {
+      "id": "llama-4-maverick-free",
+      "name": "Llama 4 Maverick Free",
+      "provider": "openrouter-free",
+      "context_window": 262144,
+      "recommended_geo_routes": ["AUDIT", "PLAN"],
+      "specialty": "Síntesis multi-archivo y reconciliación de ramas"
+    },
+    {
+      "id": "mistral-codestral-free",
+      "name": "Codestral Free",
+      "provider": "opencode-free",
+      "context_window": 131072,
+      "recommended_geo_routes": ["CODE"],
+      "specialty": "Ediciones quirúrgicas de baja latencia y tipado estático"
+    },
+    {
+      "id": "gemma-3-27b-it-free",
+      "name": "Gemma 3 27B IT Free",
+      "provider": "openrouter-free",
+      "context_window": 131072,
+      "recommended_geo_routes": ["DOCS", "VALIDATE"],
+      "specialty": "Documentación técnica clara y verificación de esquemas"
+    },
+    {
+      "id": "kimi-k2.5-free",
+      "name": "Kimi K2.5 LongContext Free",
+      "provider": "opencode-free",
+      "context_window": 524288,
+      "recommended_geo_routes": ["AUDIT", "PLAN"],
+      "specialty": "Auditoría de repositorios completos en ventana amplia"
+    },
+    {
+      "id": "longcat-2.5-preview-free",
+      "name": "LongCat 2.5 Preview Free",
+      "provider": "opencode-free",
+      "context_window": 524288,
+      "recommended_geo_routes": ["CODE", "AUDIT"],
+      "specialty": "Ejecución autónoma sostenida de Kanban y checklists largas"
+    },
+    {
+      "id": "nemotron-ultra-free",
+      "name": "Nemotron Ultra Reasoning Free",
+      "provider": "openrouter-free",
+      "context_window": 131072,
+      "recommended_geo_routes": ["RED_REVIEW", "PLAN"],
+      "specialty": "Análisis adversarial de fallos, condiciones de carrera y rollback"
+    },
+    {
+      "id": "phi-4-reasoning-plus-free",
+      "name": "Phi-4 Reasoning Plus Free",
+      "provider": "openrouter-free",
+      "context_window": 65536,
+      "recommended_geo_routes": ["VALIDATE"],
+      "specialty": "Verificación lógica formal, invariantes y detección de regresiones"
+    },
+    {
+      "id": "minimax-m2-free",
+      "name": "MiniMax M2 Context Free",
+      "provider": "openrouter-free",
+      "context_window": 1000000,
+      "recommended_geo_routes": ["AUDIT", "DIVERGE"],
+      "specialty": "Exploración de contexto masivo 1M y propuestas no lineales"
+    }
+  ]
+}

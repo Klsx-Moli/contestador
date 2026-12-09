@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    "./plugins"
+  ],
+  "mcp": {
+    "perplexity-deep-research": {
+      "type": "local",
+      "command": ["python3", "scripts/perplexity_mcp_server.py"],
+      "enabled": true
+    }
+  }
+}

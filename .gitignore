@@ -1,0 +1,28 @@
+# Entornos virtuales y caché de Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Secretos y estado en tiempo de ejecución (NUNCA subir a Git)
+.env
+.env.*
+!.env.example
+runtime/
+*.db
+*.db-shm
+*.db-wal
+*.log
+14_BACKUPS/
+tokens
+*secret*
+
+# Node / herramientas opcionales
+node_modules/
