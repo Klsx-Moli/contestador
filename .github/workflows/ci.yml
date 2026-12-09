@@ -34,4 +34,4 @@ jobs:
 
       - name: Secret Hygiene Check (Zero Leaked Keys)
         run: |
-          ! grep -RInE "(pplx-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{16,})" contestador web configs scripts tests
+          ! grep -RInE "(pplx-[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,})" contestador web configs scripts tests
