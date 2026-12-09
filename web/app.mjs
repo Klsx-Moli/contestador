@@ -73,7 +73,7 @@ function renderChecklist(items = []) {
   if (pill) {
     pill.textContent = `${verified} verificados · ${pending} pendientes${rejected ? ` · ${rejected} rechazados` : ''}`;
   }
-  el('kpi-verified').textContent = String(verified);
+  el('kpi-verified').textContent = `${verified} / ${items.length}`;
 
   if (!items.length) {
     list.innerHTML = `<li class="chk-row"><span class="chk-evidence">Sin ítems cargados todavía.</span></li>`;
@@ -212,7 +212,7 @@ function applyLoopStateToUI(loop, perplexity) {
   appState.evidenceRule = Boolean(loop.evidence_rule_enabled);
   el('toggle-evidence-rule').checked = appState.evidenceRule;
   el('toggle-evidence-label').textContent = appState.evidenceRule ? 'ACTIVA' : 'PAUSADA';
-  el('badge-evidence-layers').textContent = appState.evidenceRule ? 'EVIDENCIA [x]: 3/3 ON' : 'EVIDENCIA [x]: PAUSADA';
+  el('badge-evidence-layers').textContent = appState.evidenceRule ? 'REGLA EVIDENCIA: ACTIVA' : 'REGLA EVIDENCIA: PAUSADA';
   el('badge-evidence-layers').className = `pill ${appState.evidenceRule ? 'pill-green' : 'pill-yellow'}`;
 
   if (loop.workspace_path && document.activeElement !== el('workspace-input')) {
@@ -224,7 +224,7 @@ function applyLoopStateToUI(loop, perplexity) {
 
   syncGeoSelection(loop.geo_route || 'AUTO_SAFE');
 
-  el('kpi-turn').textContent = `${loop.current_turn || 0} / ${loop.max_turns || 6}`;
+  el('kpi-turn').textContent = `${loop.current_turn || 0} (máx. ${loop.max_turns || 6})`;
   el('kpi-phase').textContent = `${loop.active_phase || 'AUDIT'} · ${loop.risk_level || 'GREEN'}`;
   el('kpi-verdict').textContent = String(loop.last_verdict || 'READY').replaceAll('_', ' ');
 

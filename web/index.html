@@ -45,7 +45,7 @@
         <div class="topbar-meta">
           <span id="badge-loop-status" class="pill pill-green tabular">ESTADO: IDLE</span>
           <span id="badge-geo-active" class="pill pill-primary">GEO: AUTO_SAFE</span>
-          <span id="badge-evidence-layers" class="pill pill-green">EVIDENCIA [x]: 3/3 ON</span>
+          <span id="badge-evidence-layers" class="pill pill-green">REGLA EVIDENCIA: ACTIVA</span>
           <span id="badge-perplexity" class="pill pill-primary">PERPLEXITY COMET ON</span>
           <button type="button" id="btn-theme-toggle" class="btn" aria-label="Cambiar tema claro u oscuro">
             Tema
@@ -310,16 +310,16 @@
           <!-- KPIs rápidos -->
           <section class="kpi-strip" aria-label="Métricas del bucle">
             <div class="kpi-box">
-              <p class="kpi-label">Turno actual</p>
-              <p class="kpi-val tabular" id="kpi-turn">0 / 6</p>
+              <p class="kpi-label">Turnos ejecutados</p>
+              <p class="kpi-val tabular" id="kpi-turn">0 (máx. 6)</p>
             </div>
             <div class="kpi-box">
               <p class="kpi-label">Fase GEO / Riesgo</p>
               <p class="kpi-val" id="kpi-phase">AUDIT · GREEN</p>
             </div>
             <div class="kpi-box">
-              <p class="kpi-label">Ítems [x] con evidencia</p>
-              <p class="kpi-val tabular" id="kpi-verified">0</p>
+              <p class="kpi-label">Checklist [x] verificada</p>
+              <p class="kpi-val tabular" id="kpi-verified">0 / 0</p>
             </div>
             <div class="kpi-box">
               <p class="kpi-label">Veredicto revisor</p>
@@ -340,15 +340,15 @@
                 type="text"
                 id="pplx-query-input"
                 class="input"
-                placeholder="Ej. Mejores prácticas de arquitectura para plugins OpenCode y verificación determinista..."
+                placeholder="Ej. Arquitectura de plugins OpenCode y verificación..."
               />
               <div class="field-row">
-                <select id="pplx-effort-select" class="select" style="flex: 1 1 220px;">
-                  <option value="high" selected>Deep Research — Effort High (exhaustivo con citas)</option>
-                  <option value="xhigh">Deep Research — Effort xHigh (agéntico máximo SOTA)</option>
-                  <option value="medium">Deep Research — Effort Medium (síntesis multi-fuente)</option>
-                  <option value="low">Perplexity Search — Effort Low (consulta rápida)</option>
-                  <option value="fast">Perplexity Fast — Definición puntual baja latencia</option>
+                <select id="pplx-effort-select" class="select" style="flex: 1 1 230px;">
+                  <option value="high" selected>Effort High — Deep Research</option>
+                  <option value="xhigh">Effort xHigh — Agéntico SOTA</option>
+                  <option value="medium">Effort Medium — Multi-fuente</option>
+                  <option value="low">Effort Low — Búsqueda rápida</option>
+                  <option value="fast">Effort Fast — Baja latencia</option>
                 </select>
                 <button type="button" class="btn btn-primary" id="btn-deep-research" data-uibinder-id="btn-deep-research">
                   🔬 Ejecutar Deep Research

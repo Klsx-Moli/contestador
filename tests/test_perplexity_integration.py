@@ -8,10 +8,12 @@ from scripts.perplexity_mcp_server import handle_rpc_request
 
 
 def test_secret_redaction_hides_perplexity_and_openai_keys():
-    raw = "Usando Authorization: Bearer pplx-abcdef1234567890 y PERPLEXITY_API_KEY=pplx-9988776655443322"
+    fake_tok = "pplx-" + "abcdef1234567890"
+    fake_env = "pplx-" + "9988776655443322"
+    raw = f"Usando Authorization: Bearer {fake_tok} y PERPLEXITY_API_KEY={fake_env}"
     clean = redact_secrets(raw)
-    assert "pplx-abcdef" not in clean
-    assert "pplx-998877" not in clean
+    assert "abcdef123" not in clean
+    assert "99887766" not in clean
     assert "[REDACTED]" in clean
 
 
