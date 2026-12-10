@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "task_id": "example-task",
+  "objective": "Produce and verify the requested deliverable",
+  "scope": ["Read authorized inputs", "Create local deliverable"],
+  "status": "PARTIAL",
+  "cycle": 1,
+  "units_completed": 1,
+  "acceptance": [
+    {"id": "A1", "criterion": "Inputs inspected", "status": "PASS", "evidence": ["example: input inspection receipt (replace with actual evidence)"]},
+    {"id": "A2", "criterion": "Deliverable validated", "status": "PENDING", "evidence": []}
+  ],
+  "next_action": "Create deliverable and validate against A2",
+  "blockers": [],
+  "operations": []
+}
