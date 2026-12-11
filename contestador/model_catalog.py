@@ -13,7 +13,6 @@ EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"]
 COMMANDCODE_MODELS = [
     ("flint-free", "Flint free (GOAT)", "free"),
     ("glyph-cluster-free", "Glyph Cluster free (GOAT)", "free"),
-    ("beam-contributor", "Beam Contributor free", "free"),
     ("subq-savant-1.4-free", "SubQ Savant 1.4 free", "free"),
     ("clyster-free", "Clyster free", "free"),
     ("deepseek-v4.1-flash-fast", "DeepSeek V4.1 Flash Fast (bajo coste)", "cheap-code"),
@@ -165,6 +164,15 @@ def build_catalog(project_root: Path | str) -> dict[str, Any]:
     for model in _hermes_models():
         if all(existing["id"] != model["id"] for existing in providers["hermes"]["models"]):
             providers["hermes"]["models"].append(model)
+
+    if all(existing["id"] != "opencode-go/beam-contributor#max" for existing in providers["hermes"]["models"]):
+        providers["hermes"]["models"].insert(0, {
+            "id": "opencode-go/beam-contributor#max",
+            "name": "Beam Contributor free",
+            "tag": "free",
+            "efforts": EFFORTS,
+            "default_effort": "max",
+        })
 
     return {
         "default": free_cfg.get("default_model", "opencode/subq-savant-1.4-free#max"),

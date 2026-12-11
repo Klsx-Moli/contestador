@@ -65,6 +65,12 @@ class ContestadorLoopEngine:
                 },
             )
 
+        persisted = self.get_state()
+        self.reviewer.set_reviewer(
+            persisted.get("reviewer_id") or "flint-40b-free",
+            persisted.get("review_role") or "general",
+        )
+
     def get_state(self) -> dict[str, Any]:
         state = self.store.get_state("loop_state") or {}
         # Asegurar ruta GEO por defecto si viniera vacía de versiones previas

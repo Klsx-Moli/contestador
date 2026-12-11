@@ -165,7 +165,7 @@ class ReviewerRouter:
         )
         is_model = (
             self.reviewer_id in self.MODEL_REVIEWERS
-            or self.reviewer_id.startswith(("opencode/", "commandcode/", "openrouter/", "ollama/", "hermes/"))
+            or self.reviewer_id.startswith(("opencode/", "opencode-go/", "commandcode/", "openrouter/", "ollama/", "hermes/"))
         )
         if is_model:
             text = await self._model_review(prompt)
