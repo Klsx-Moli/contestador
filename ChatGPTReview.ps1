@@ -30,7 +30,7 @@ Start-Sleep -Milliseconds 600
 $w.SendKeys("^v")
 Start-Sleep -Milliseconds 400
 $w.SendKeys("{ENTER}")
-Start-Sleep -Seconds 30
+Start-Sleep -Seconds 60
 
 $w.AppActivate($proc.Id) | Out-Null
 Start-Sleep -Milliseconds 400
