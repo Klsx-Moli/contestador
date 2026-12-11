@@ -173,7 +173,7 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 }
 
 .floating-btn {
-  width: 46px;
+  width: 96px;
   height: 46px;
   padding: 0;
   display: flex;
@@ -186,6 +186,14 @@ button:disabled { opacity: .4; cursor: not-allowed; }
   font-weight: 700;
 }
 
+.floating-btn.tools {
+  background: #000000;
+  border: 1px solid #163a6b;
+  color: #4da3ff;
+}
+.floating-btn.tools .wrench { width: 24px; height: 24px; color: #4da3ff; }
+.floating-btn.tools:hover { border-color: #4da3ff; background: #040b16; }
+
 .floating-btn.stop {
   background: #4a1f22;
   color: #ffb3ad;
@@ -195,9 +203,9 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .floating-btn.stop:hover { background: #6b2b30; border-color: var(--danger); }
 
 @keyframes neon-breathe {
-  0%   { box-shadow: 0 0 6px rgba(127, 209, 201, .35); filter: brightness(1); }
-  50%  { box-shadow: 0 0 22px rgba(127, 209, 201, .95), 0 0 40px rgba(127, 209, 201, .45); filter: brightness(1.35); }
-  100% { box-shadow: 0 0 6px rgba(127, 209, 201, .35); filter: brightness(1); }
+  0%   { box-shadow: 0 0 10px rgba(127, 224, 190, .40); filter: brightness(1); }
+  50%  { box-shadow: 0 0 28px rgba(127, 232, 190, .95), 0 0 52px rgba(127, 232, 190, .50); filter: brightness(1.35); }
+  100% { box-shadow: 0 0 10px rgba(127, 224, 190, .40); filter: brightness(1); }
 }
 
 .floating-btn.running {
