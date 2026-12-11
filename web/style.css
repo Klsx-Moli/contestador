@@ -121,13 +121,17 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .model-sub {
   display: none;
   position: absolute;
-  left: 100%;
-  top: 0;
-  min-width: 320px;
-  max-height: 380px;
-  overflow: auto;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  z-index: 70;
+  width: 560px;
+  max-width: 90vw;
+  max-height: 360px;
+  overflow: visible;
   background: var(--cell);
   border: 1px solid var(--accent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .6);
 }
 .model-provider:hover > .model-sub { display: block; }
 .model-item { position: relative; border-bottom: 1px solid var(--line); }
@@ -145,14 +149,18 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .effort-sub {
   display: none;
   position: absolute;
-  left: 100%;
-  top: 0;
-  min-width: 150px;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  z-index: 80;
+  min-width: 170px;
+  grid-template-columns: repeat(2, 1fr);
   background: var(--cell);
   border: 1px solid var(--accent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .6);
 }
-.model-item:hover > .effort-sub { display: block; }
-.effort-sub button { display: block; width: 100%; border: 0; border-bottom: 1px solid var(--line); text-align: left; }
+.model-item:hover > .effort-sub { display: grid; }
+.effort-sub button { border: 0; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: center; padding: 8px 6px; }
 
 .floating-toolbox {
   position: fixed;
