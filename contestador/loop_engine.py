@@ -408,7 +408,7 @@ class ContestadorLoopEngine:
                 workspace_path=state.get("workspace_path"),
             )
 
-            review = self.reviewer.review_turn(
+            review = await self.reviewer.review_turn(
                 assistant_reply=reply_text,
                 geo_plan=geo_plan,
                 reconciliation=reconciliation,
