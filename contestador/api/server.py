@@ -271,11 +271,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True, **compiled}
 
     @app.get("/api/reviews")
-    async def api_get_reviews() -> dict[str, Any]:
+    async def api_get_reviews(run_id: str | None = None) -> dict[str, Any]:
+        reviews = store.list_reviews(limit=25)
+        if run_id:
+            reviews = [review for review in reviews if review.get("run_id") == run_id]
+        events = []
+        for event in store.list_events(limit=50):
+            if event.get("event_type") != "REVIEWER_HEARTBEAT":
+                continue
+            if run_id and run_id not in (event.get("payload_json") or ""):
+                continue
+            events.append(event)
         return {
             "ok": True,
-            "reviewer_model": cfg.reviewer_model,
-            "reviews": store.list_reviews(limit=25),
+            "reviewer_model": engine.get_state().get("reviewer_id") or cfg.reviewer_model,
+            "reviews": reviews,
+            "heartbeats": events[-8:],
         }
 
     @app.post("/api/launch/comet")

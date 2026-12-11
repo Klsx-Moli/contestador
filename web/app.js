@@ -47,12 +47,19 @@ function addReviewLine(text) {
 
 async function loadReviewFeed() {
   try {
-    const data = await api("/api/reviews")
+    const run = state.run_id || ""
+    const query = run ? `?run_id=${encodeURIComponent(run)}` : ""
+    const data = await api(`/api/reviews${query}`)
     for (const review of data.reviews || []) {
-      if (seenReviewFeed.has(review.id)) continue
-      seenReviewFeed.add(review.id)
+      if (seenReviewFeed.has(`r-${review.id}`)) continue
+      seenReviewFeed.add(`r-${review.id}`)
       const text = `${review.reviewer_model} · ${review.verdict} · ${review.summary || ""}`
       addReviewLine(text.slice(0, 400))
+    }
+    for (const event of data.heartbeats || []) {
+      if (seenReviewFeed.has(`h-${event.id}`)) continue
+      seenReviewFeed.add(`h-${event.id}`)
+      addReviewLine(`HEARTBEAT: ${event.message || ""}`)
     }
   } catch {
     // El feed del revisor aún no está listo.
@@ -421,7 +428,10 @@ $("review-toggle").addEventListener("click", () => {
   const col = $("review-col")
   const split = grid.classList.toggle("split")
   col.hidden = !split
-  if (split) loadReviewFeed()
+  if (split) {
+    addReviewLine(`Revisor activo: ${reviewerIdInput.value} · rol ${reviewRoleSelect.value}`)
+    loadReviewFeed()
+  }
 })
 
 $("review-max").addEventListener("click", () => {
