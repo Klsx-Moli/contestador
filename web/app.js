@@ -116,11 +116,12 @@ function renderState(data) {
   $("review-report").textContent = lastReview ? `Última revisión: ${lastReview.summary?.slice(0, 180) || ""}` : "Última revisión: ninguna"
 
   if (loop.workspace_path && document.activeElement !== $("workspace")) $("workspace").value = loop.workspace_path
-  if (loop.selected_model && modelIdInput.value !== loop.selected_model) {
+  // No pisar una selección recién hecha por el usuario mientras se guarda en el servidor.
+  if (loop.selected_model && Date.now() - localModelAt > 5000 && modelIdInput.value !== loop.selected_model) {
     modelIdInput.value = loop.selected_model
     $("model-trigger").textContent = `MODELO: ${loop.selected_model}`
   }
-  if (loop.reviewer_id && reviewerIdInput.value !== loop.reviewer_id) {
+  if (loop.reviewer_id && Date.now() - localReviewerAt > 5000 && reviewerIdInput.value !== loop.reviewer_id) {
     reviewerIdInput.value = loop.reviewer_id
     $("reviewer-trigger").textContent = `REVISOR: ${loop.reviewer_id}`
   }
@@ -156,10 +157,17 @@ function renderNewActivity(data) {
   firstLoad = false
 }
 
+let localModelAt = 0
+let localReviewerAt = 0
+
 function chooseModel(value, label) {
   modelIdInput.value = value
   $("model-trigger").textContent = `MODELO: ${label}`
   $("model-picker").classList.remove("open")
+  localModelAt = Date.now()
+  post("/api/model/select", { model_id: value })
+    .then((data) => addLine(`Modelo guardado: ${value}${data.switched ? " (aplicado a la sesión)" : ""}`, "message"))
+    .catch((e) => { errorEl.textContent = e.message })
 }
 
 async function loadCatalog() {
@@ -285,7 +293,7 @@ async function start() {
       reviewer_id: reviewerIdInput.value,
       review_role: reviewRoleSelect.value,
       evidence_rule_enabled: $("evidence-rule").checked,
-      max_turns: 12,
+      max_turns: 200,
       wait_for_completion: false,
     })
     addLine(`Iniciado: ${goal}`, "message")
@@ -337,6 +345,7 @@ async function selectReviewer(value, label, silent = false) {
     reviewerIdInput.value = value
     $("reviewer-trigger").textContent = `REVISOR: ${label || value}`
     $("reviewer-picker").classList.remove("open")
+    localReviewerAt = Date.now()
   }
   if (silent) return
   try {

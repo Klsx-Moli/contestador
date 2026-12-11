@@ -247,7 +247,7 @@ class ContestadorLoopEngine:
                 "run_id": run_id,
                 "session_id": session_id,
                 "current_turn": 0,
-                "max_turns": max(1, min(int(max_turns), 20)),
+                "max_turns": max(1, min(int(max_turns), 500)),
                 "active_phase": pre_plan["active_phase"],
                 "risk_level": pre_plan["risk"],
                 "last_activity": time.time(),
@@ -298,6 +298,9 @@ class ContestadorLoopEngine:
         """▶ Reanudar."""
         state = self.get_state()
         if state.get("status") == "PAUSED":
+            # Si se pausó por agotar el presupuesto de turnos, ampliarlo para que pueda seguir.
+            if state.get("last_verdict") == "MAX_TURNS_REACHED":
+                state["max_turns"] = int(state.get("max_turns", 6)) + 100
             state["status"] = "RUNNING"
             state["last_message"] = "Bucle reanudado."
             self.store.set_state("loop_state", state)

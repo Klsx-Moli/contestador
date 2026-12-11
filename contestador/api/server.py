@@ -167,7 +167,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/models/tree")
     async def api_models_tree() -> dict[str, Any]:
-        return {"ok": True, **build_catalog(cfg.project_root)}
+        live: list[dict[str, Any]] = []
+        try:
+            async with httpx.AsyncClient(timeout=6.0, auth=engine.opencode._auth()) as http:
+                response = await http.get(f"{cfg.opencode_url}/api/model")
+            if response.status_code == 200:
+                live = response.json().get("data", [])
+        except Exception:
+            live = []
+        return {"ok": True, **build_catalog(cfg.project_root, live_models=live)}
 
     @app.get("/api/state")
     async def api_get_state() -> dict[str, Any]:
@@ -226,6 +234,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def api_loop_stop() -> dict[str, Any]:
         state = await engine.stop_loop()
         return {"ok": True, "loop": state}
+
+    @app.post("/api/model/select")
+    async def api_select_model(req: dict[str, Any]) -> dict[str, Any]:
+        model_id = str(req.get("model_id", "")).strip()
+        if not model_id:
+            raise HTTPException(status_code=400, detail="model_id requerido")
+        state = engine.update_preferences(model_id=model_id)
+        switched = False
+        if state.get("session_id"):
+            switched = await engine.opencode.switch_model(state["session_id"], model_id)
+        state["last_message"] = f"Modelo seleccionado: {model_id}" + (" (aplicado a la sesión)" if switched else "")
+        store.set_state("loop_state", state)
+        store.log_event("MODEL_SELECTED", state["last_message"], {"model_id": model_id, "switched": switched})
+        return {"ok": True, "selected_model": state.get("selected_model"), "switched": switched}
 
     @app.post("/api/workspace")
     async def ui_focus_workspace_and_update(req: WorkspaceRequest) -> dict[str, Any]:

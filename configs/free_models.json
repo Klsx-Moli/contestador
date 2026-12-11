@@ -32,7 +32,11 @@
         "AUDIT",
         "VALIDATE"
       ],
-      "specialty": "Planificacion y razonamiento profundo con evidencia"
+      "specialty": "Planificacion y razonamiento profundo con evidencia",
+      "variants": [
+        "max",
+        "high"
+      ]
     },
     {
       "id": "deepseek-v4.1-flash-free",

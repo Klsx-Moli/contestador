@@ -97,7 +97,7 @@ def _hermes_models() -> list[dict[str, Any]]:
     return models
 
 
-def build_catalog(project_root: Path | str) -> dict[str, Any]:
+def build_catalog(project_root: Path | str, live_models: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     root = Path(project_root)
     free_cfg = _read_json(root / "configs" / "free_models.json")
     catalog = free_cfg.get("models", [])
@@ -139,7 +139,8 @@ def build_catalog(project_root: Path | str) -> dict[str, Any]:
             "commandcode": "commandcode",
         }
         prefix = provider_map[family]
-        efforts = EFFORTS if family in {"opencode", "openrouter", "commandcode"} else []
+        declared = model.get("variants")
+        efforts = declared if declared else (EFFORTS if family in {"opencode", "openrouter", "commandcode"} else [])
         providers[family]["models"].append({
             "id": f"{prefix}/{model['id']}#{model.get('effort', 'max')}" if efforts else f"{prefix}/{model['id']}",
             "name": model.get("name", model["id"]),
@@ -173,6 +174,29 @@ def build_catalog(project_root: Path | str) -> dict[str, Any]:
             "efforts": EFFORTS,
             "default_effort": "max",
         })
+
+    # Fusionar con los modelos que el servidor OpenCode tiene disponibles de verdad,
+    # para que todo lo seleccionable en la app exista en la API.
+    if live_models:
+        known = {m["id"].split("#")[0] for m in providers["opencode"]["models"]}
+        for model in live_models:
+            provider = model.get("providerID") or ""
+            model_id = model.get("id") or ""
+            if provider not in {"opencode"} or not model_id:
+                continue
+            cost = model.get("cost") or []
+            if cost and any(float(tier.get("input") or 0) > 0 or float(tier.get("output") or 0) > 0 for tier in cost):
+                continue
+            if f"{provider}/{model_id}" in known:
+                continue
+            variants = [v.get("id") for v in (model.get("variants") or []) if v.get("id")] or ["max"]
+            providers["opencode"]["models"].append({
+                "id": f"{provider}/{model_id}#{variants[0]}",
+                "name": model.get("name") or model_id,
+                "tag": "free",
+                "efforts": variants,
+                "default_effort": "max" if "max" in variants else variants[0],
+            })
 
     return {
         "default": free_cfg.get("default_model", "opencode/subq-savant-1.4-free#max"),

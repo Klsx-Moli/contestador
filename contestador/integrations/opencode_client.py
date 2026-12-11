@@ -96,6 +96,22 @@ class OpenCodeClient:
                 return session_id
         return f"ses_local_{ abs(hash(title)) % 1000000:06d}"
 
+    async def switch_model(self, session_id: str, model_id: str) -> bool:
+        """Cambia el modelo (y effort) de una sesión ya existente."""
+        health = await self.check_health()
+        ref = self._parse_model_ref(model_id)
+        if health["mode"] != "OPENCODE_EXTERNAL_SERVER" or not session_id or not ref:
+            return False
+        try:
+            async with httpx.AsyncClient(timeout=10.0, auth=self._auth()) as client:
+                response = await client.post(
+                    f"{self.settings.opencode_url}/api/session/{session_id}/model",
+                    json={"model": ref},
+                )
+            return response.status_code < 400
+        except Exception:
+            return False
+
     async def inject_guidance(self, session_id: str, text: str) -> bool:
         """Inyecta una guía del revisor en la sesión activa sin esperar respuesta."""
         health = await self.check_health()
