@@ -501,7 +501,9 @@ async function loadLive() {
       if (seenLive.has(message.id)) continue
       seenLive.add(message.id)
       if (firstLoad) continue
-      addLine(message.text.slice(0, 600), "message")
+      const text = message.text?.trim()
+      const tools = (message.tools || []).slice(0, 6).join(", ")
+      addLine(text ? text.slice(0, 600) : `⚙ herramientas: ${tools || "ejecutando"}`, "message")
     }
   } catch {
     // El feed still no está listo.

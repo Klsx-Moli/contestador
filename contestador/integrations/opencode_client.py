@@ -96,6 +96,21 @@ class OpenCodeClient:
                 return session_id
         return f"ses_local_{ abs(hash(title)) % 1000000:06d}"
 
+    async def inject_guidance(self, session_id: str, text: str) -> bool:
+        """Inyecta una guía del revisor en la sesión activa sin esperar respuesta."""
+        health = await self.check_health()
+        if health["mode"] != "OPENCODE_EXTERNAL_SERVER" or not session_id:
+            return False
+        try:
+            async with httpx.AsyncClient(timeout=10.0, auth=self._auth()) as client:
+                response = await client.post(
+                    f"{self.settings.opencode_url}/api/session/{session_id}/prompt",
+                    json={"text": text},
+                )
+            return response.status_code < 400
+        except Exception:
+            return False
+
     async def abort_session(self, session_id: str) -> bool:
         health = await self.check_health()
         if health["mode"] == "OPENCODE_EXTERNAL_SERVER" and session_id:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from typing import Any
 
@@ -48,6 +49,8 @@ class ContestadorLoopEngine:
                     "active_phase": "AUDIT",
                     "risk_level": "GREEN",
                     "evidence_rule_enabled": True,  # Sitio 3: Opción en la web activa por defecto
+                    "last_activity": 0,
+                    "last_heartbeat": 0,
                     "authorization_gates": [],
                     "checklist": [],
                     "research_context": "",
@@ -241,6 +244,8 @@ class ContestadorLoopEngine:
                 "max_turns": max(1, min(int(max_turns), 20)),
                 "active_phase": pre_plan["active_phase"],
                 "risk_level": pre_plan["risk"],
+                "last_activity": time.time(),
+                "last_heartbeat": time.time(),
             }
         )
 
@@ -320,6 +325,37 @@ class ContestadorLoopEngine:
         self.store.log_event("LOOP_STOPPED", state["last_message"], {"run_id": state.get("run_id")})
         return state
 
+    async def heartbeat_check(self) -> None:
+        """El revisor comprueba periódicamente si el ejecutor está atascado y lo guía."""
+        state = self.get_state()
+        if state.get("status") != "RUNNING" or not state.get("session_id"):
+            return
+        now = time.time()
+        last_activity = float(state.get("last_activity") or 0)
+        last_heartbeat = float(state.get("last_heartbeat") or 0)
+        if now - last_activity < 90 or now - last_heartbeat < 90:
+            return
+
+        geo_plan = self.compile_full_objective()["geo_plan"]
+        summary = await self.reviewer.review_turn(
+            assistant_reply="HEARTBEAT: el ejecutor lleva más de 90 s sin registrar un turno nuevo. Orienta el siguiente paso.",
+            geo_plan=geo_plan,
+            reconciliation={"verified_count": 0, "pending_count": len(state.get("checklist", [])), "rejected_count": 0, "rejected_items": []},
+            evidence_rule_enabled=bool(state.get("evidence_rule_enabled", True)),
+        )
+        guidance = (
+            f"[HEARTBEAT DEL REVISOR {state.get('reviewer_id')} · ROL {state.get('review_role')}]\n"
+            f"{summary.get('summary', '')}\n"
+            "Si estás esperando una herramienta o un resultado ambiguo, decide con evidencia real y continúa; "
+            "si hay un bloqueo, descríbelo explícitamente para detener el bucle de forma segura."
+        )
+        ok = await self.opencode.inject_guidance(state["session_id"], guidance)
+        state["last_heartbeat"] = now
+        state["last_activity"] = now
+        state["last_message"] = f"Heartbeat del revisor inyectado ({'OK' if ok else 'sin respuesta'})."
+        self.store.set_state("loop_state", state)
+        self.store.log_event("REVIEWER_HEARTBEAT", state["last_message"], {"run_id": state.get("run_id"), "injected": ok})
+
     async def _run_worker(self, run_id: str) -> None:
         next_continuation_prompt: str | None = None
         while not self._stop_requested:
@@ -391,6 +427,7 @@ class ContestadorLoopEngine:
                 auto_continue_sent=auto_cont,
                 stop_reason="" if auto_cont else review["verdict"],
             )
+            state["last_activity"] = time.time()
 
             self.store.add_review(
                 run_id=run_id,

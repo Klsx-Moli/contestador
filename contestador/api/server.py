@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import asyncio
+
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -86,6 +88,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     store = ContestadorStore(cfg.db_path)
     engine = ContestadorLoopEngine(cfg, store)
+
+    async def _heartbeat_loop() -> None:
+        while True:
+            await asyncio.sleep(30)
+            try:
+                await engine.heartbeat_check()
+            except Exception:
+                pass
+
+    @app.on_event("startup")
+    async def _start_heartbeat() -> None:
+        asyncio.create_task(_heartbeat_loop())
     validator = SystemValidator(cfg)
     geo_router = GeoRouter(cfg)
     pplx_bridge = PerplexityBridge(cfg)
@@ -141,8 +155,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 for part in (message.get("content") or [])
                 if isinstance(part, dict) and part.get("type") == "text"
             ).strip()
-            if text:
-                messages.append({"id": message.get("id"), "text": text})
+            tools = [
+                part.get("name", "")
+                for part in (message.get("content") or [])
+                if isinstance(part, dict) and part.get("type") == "tool" and part.get("name")
+            ]
+            if text or tools:
+                messages.append({"id": message.get("id"), "text": text, "tools": tools})
         return {"ok": True, "messages": messages[-12:]}
 
     @app.get("/api/models/tree")
