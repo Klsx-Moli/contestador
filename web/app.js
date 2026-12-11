@@ -33,6 +33,32 @@ function addLine(text, kind = "event") {
   while (logEl.childElementCount > 300) logEl.removeChild(logEl.firstChild)
 }
 
+const reviewLogEl = $("review-log")
+const seenReviewFeed = new Set()
+
+function addReviewLine(text) {
+  const div = document.createElement("div")
+  div.className = "line review"
+  div.textContent = `[${new Date().toLocaleTimeString()}] ${text}`
+  reviewLogEl.appendChild(div)
+  reviewLogEl.scrollTop = reviewLogEl.scrollHeight
+  while (reviewLogEl.childElementCount > 300) reviewLogEl.removeChild(reviewLogEl.firstChild)
+}
+
+async function loadReviewFeed() {
+  try {
+    const data = await api("/api/reviews")
+    for (const review of data.reviews || []) {
+      if (seenReviewFeed.has(review.id)) continue
+      seenReviewFeed.add(review.id)
+      const text = `${review.reviewer_model} · ${review.verdict} · ${review.summary || ""}`
+      addReviewLine(text.slice(0, 400))
+    }
+  } catch {
+    // El feed del revisor aún no está listo.
+  }
+}
+
 function modelRef(model) {
   const map = {
     "openrouter-free": "openrouter",
@@ -390,6 +416,24 @@ document.querySelectorAll("#route-grid button").forEach((button) => {
   button.addEventListener("click", () => selectRoute(button.dataset.route))
 })
 
+$("review-toggle").addEventListener("click", () => {
+  const grid = $("progress-grid")
+  const col = $("review-col")
+  const split = grid.classList.toggle("split")
+  col.hidden = !split
+  if (split) loadReviewFeed()
+})
+
+$("review-max").addEventListener("click", () => {
+  $("progress-grid").classList.add("max-review")
+})
+
+$("review-back").addEventListener("click", () => {
+  const grid = $("progress-grid")
+  grid.classList.remove("max-review", "split")
+  $("review-col").hidden = true
+})
+
 $("floating-toolbox").addEventListener("click", () => document.querySelector(".tool-grid")?.scrollIntoView({ behavior: "smooth", block: "start" }))
 
 $("floating-play").addEventListener("click", () => {
@@ -467,4 +511,4 @@ async function loadLive() {
 loadCatalog()
 loadState()
 loadLive()
-setInterval(() => { loadState(); loadLive() }, 2000)
+setInterval(() => { loadState(); loadLive(); loadReviewFeed() }, 2000)
