@@ -13,7 +13,11 @@
       "name": "Flint 40B Free",
       "provider": "nous-free",
       "context_window": 131072,
-      "recommended_geo_routes": ["VALIDATE", "RED_REVIEW", "AUDIT"],
+      "recommended_geo_routes": [
+        "VALIDATE",
+        "RED_REVIEW",
+        "AUDIT"
+      ],
       "specialty": "Revisor determinista de evidencia [x], contratos y riesgos"
     },
     {
@@ -21,7 +25,10 @@
       "name": "DeepSeek V4.1 Flash Free",
       "provider": "opencode-free",
       "context_window": 163840,
-      "recommended_geo_routes": ["CODE", "VALIDATE"],
+      "recommended_geo_routes": [
+        "CODE",
+        "VALIDATE"
+      ],
       "specialty": "Ejecución rápida en paralelo, refactorización y tests"
     },
     {
@@ -29,7 +36,10 @@
       "name": "GLM 5.3 Flash Free",
       "provider": "opencode-free",
       "context_window": 200000,
-      "recommended_geo_routes": ["AUDIT", "VALIDATE"],
+      "recommended_geo_routes": [
+        "AUDIT",
+        "VALIDATE"
+      ],
       "specialty": "QA visual/UI Binder, inspección rápida de componentes"
     },
     {
@@ -37,15 +47,23 @@
       "name": "Qwen3 Coder 32B Free",
       "provider": "openrouter-free",
       "context_window": 131072,
-      "recommended_geo_routes": ["CODE"],
-      "specialty": "Implementación limpia en Python, TypeScript y Bash"
+      "recommended_geo_routes": [
+        "CODE"
+      ],
+      "specialty": "Implementación limpia en Python, TypeScript y Bash",
+      "effort": "max",
+      "reasoning_effort": "max"
     },
     {
       "id": "hermes-4-70b-free",
       "name": "Nous Hermes 4 70B Free",
       "provider": "nous-free",
       "context_window": 131072,
-      "recommended_geo_routes": ["PLAN", "DIVERGE", "AUDIT"],
+      "recommended_geo_routes": [
+        "PLAN",
+        "DIVERGE",
+        "AUDIT"
+      ],
       "specialty": "Planificación multi-paso, seguimiento estricto de instrucciones y divergencia creativa"
     },
     {
@@ -53,15 +71,22 @@
       "name": "Llama 4 Maverick Free",
       "provider": "openrouter-free",
       "context_window": 262144,
-      "recommended_geo_routes": ["AUDIT", "PLAN"],
-      "specialty": "Síntesis multi-archivo y reconciliación de ramas"
+      "recommended_geo_routes": [
+        "AUDIT",
+        "PLAN"
+      ],
+      "specialty": "Síntesis multi-archivo y reconciliación de ramas",
+      "effort": "max",
+      "reasoning_effort": "max"
     },
     {
       "id": "mistral-codestral-free",
       "name": "Codestral Free",
       "provider": "opencode-free",
       "context_window": 131072,
-      "recommended_geo_routes": ["CODE"],
+      "recommended_geo_routes": [
+        "CODE"
+      ],
       "specialty": "Ediciones quirúrgicas de baja latencia y tipado estático"
     },
     {
@@ -69,15 +94,23 @@
       "name": "Gemma 3 27B IT Free",
       "provider": "openrouter-free",
       "context_window": 131072,
-      "recommended_geo_routes": ["DOCS", "VALIDATE"],
-      "specialty": "Documentación técnica clara y verificación de esquemas"
+      "recommended_geo_routes": [
+        "DOCS",
+        "VALIDATE"
+      ],
+      "specialty": "Documentación técnica clara y verificación de esquemas",
+      "effort": "max",
+      "reasoning_effort": "max"
     },
     {
       "id": "kimi-k2.5-free",
       "name": "Kimi K2.5 LongContext Free",
       "provider": "opencode-free",
       "context_window": 524288,
-      "recommended_geo_routes": ["AUDIT", "PLAN"],
+      "recommended_geo_routes": [
+        "AUDIT",
+        "PLAN"
+      ],
       "specialty": "Auditoría de repositorios completos en ventana amplia"
     },
     {
@@ -85,7 +118,10 @@
       "name": "LongCat 2.5 Preview Free",
       "provider": "opencode-free",
       "context_window": 524288,
-      "recommended_geo_routes": ["CODE", "AUDIT"],
+      "recommended_geo_routes": [
+        "CODE",
+        "AUDIT"
+      ],
       "specialty": "Ejecución autónoma sostenida de Kanban y checklists largas"
     },
     {
@@ -93,24 +129,103 @@
       "name": "Nemotron Ultra Reasoning Free",
       "provider": "openrouter-free",
       "context_window": 131072,
-      "recommended_geo_routes": ["RED_REVIEW", "PLAN"],
-      "specialty": "Análisis adversarial de fallos, condiciones de carrera y rollback"
+      "recommended_geo_routes": [
+        "RED_REVIEW",
+        "PLAN"
+      ],
+      "specialty": "Análisis adversarial de fallos, condiciones de carrera y rollback",
+      "effort": "max",
+      "reasoning_effort": "max"
     },
     {
       "id": "phi-4-reasoning-plus-free",
       "name": "Phi-4 Reasoning Plus Free",
       "provider": "openrouter-free",
       "context_window": 65536,
-      "recommended_geo_routes": ["VALIDATE"],
-      "specialty": "Verificación lógica formal, invariantes y detección de regresiones"
+      "recommended_geo_routes": [
+        "VALIDATE"
+      ],
+      "specialty": "Verificación lógica formal, invariantes y detección de regresiones",
+      "effort": "max",
+      "reasoning_effort": "max"
     },
     {
       "id": "minimax-m2-free",
       "name": "MiniMax M2 Context Free",
       "provider": "openrouter-free",
       "context_window": 1000000,
-      "recommended_geo_routes": ["AUDIT", "DIVERGE"],
-      "specialty": "Exploración de contexto masivo 1M y propuestas no lineales"
+      "recommended_geo_routes": [
+        "AUDIT",
+        "DIVERGE"
+      ],
+      "specialty": "Exploración de contexto masivo 1M y propuestas no lineales",
+      "effort": "max",
+      "reasoning_effort": "max"
+    },
+    {
+      "id": "flint-free",
+      "name": "Flint 1.0 (GOAT free)",
+      "provider": "commandcode-free",
+      "context_window": 131072,
+      "effort": "max",
+      "cost_tier": "free",
+      "recommended_geo_routes": [
+        "VALIDATE",
+        "AUDIT"
+      ],
+      "specialty": "GOAT free deterministico"
+    },
+    {
+      "id": "glyph-cluster-free",
+      "name": "Glyph Cluster (GOAT free)",
+      "provider": "commandcode-free",
+      "context_window": 131072,
+      "effort": "max",
+      "cost_tier": "free",
+      "recommended_geo_routes": [
+        "AUDIT",
+        "DIVERGE"
+      ],
+      "specialty": "GOAT free exploracion"
+    },
+    {
+      "id": "deepseek-v4.1-flash-fast",
+      "name": "DeepSeek V4.1 Flash Fast (GOAT barato)",
+      "provider": "commandcode-cheap",
+      "context_window": 1000000,
+      "effort": "max",
+      "cost_tier": "low",
+      "recommended_geo_routes": [
+        "CODE",
+        "VALIDATE"
+      ],
+      "specialty": "GOAT bajo coste rapido"
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM 5.3 Flash (GOAT barato)",
+      "provider": "commandcode-cheap",
+      "context_window": 1000000,
+      "effort": "max",
+      "cost_tier": "low",
+      "recommended_geo_routes": [
+        "AUDIT",
+        "VALIDATE"
+      ],
+      "specialty": "GOAT bajo coste QA"
+    },
+    {
+      "id": "ling-3.1-flash",
+      "name": "Ling 3.1 Flash (GOAT barato)",
+      "provider": "commandcode-cheap",
+      "context_window": 1000000,
+      "effort": "max",
+      "cost_tier": "low",
+      "recommended_geo_routes": [
+        "PLAN",
+        "DIVERGE"
+      ],
+      "specialty": "GOAT bajo coste divergencia"
     }
   ]
 }

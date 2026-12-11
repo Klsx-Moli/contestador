@@ -53,6 +53,7 @@ class ContestadorLoopEngine:
                     "research_context": "",
                     "current_turn": 0,
                     "max_turns": 6,
+                    "selected_model": None,
                     "last_model": "deepseek-v4.1-flash-free",
                     "last_verdict": "READY",
                     "last_message": "Sistema listo. Ruta GEO AUTO_SAFE y regla de evidencia [x] activas por defecto.",
@@ -66,6 +67,8 @@ class ContestadorLoopEngine:
             state["geo_route"] = self.geo_router.default_route
         if "evidence_rule_enabled" not in state:
             state["evidence_rule_enabled"] = True
+        if "selected_model" not in state:
+            state["selected_model"] = None
         return state
 
     def update_preferences(
@@ -76,6 +79,7 @@ class ContestadorLoopEngine:
         evidence_rule_enabled: bool | None = None,
         objective: str | None = None,
         authorization_gates: list[str] | None = None,
+        model_id: str | None = None,
     ) -> dict[str, Any]:
         state = self.get_state()
         if workspace_path is not None and workspace_path.strip():
@@ -88,6 +92,8 @@ class ContestadorLoopEngine:
             state["objective"] = objective
         if authorization_gates is not None:
             state["authorization_gates"] = list(dict.fromkeys(authorization_gates))
+        if model_id is not None and model_id.strip():
+            state["selected_model"] = model_id.strip()
         self.store.set_state("loop_state", state)
         return state
 
@@ -171,6 +177,7 @@ class ContestadorLoopEngine:
         max_turns: int = 6,
         authorization_gates: list[str] | None = None,
         wait_for_completion: bool = False,
+        model_id: str | None = None,
     ) -> dict[str, Any]:
         """🚀 Iniciar: arranca una nueva ejecución gobernada del bucle."""
         if self._task and not self._task.done():
@@ -184,6 +191,7 @@ class ContestadorLoopEngine:
             evidence_rule_enabled=evidence_rule_enabled,
             objective=objective,
             authorization_gates=authorization_gates,
+            model_id=model_id,
         )
 
         if checklist_markdown is not None and checklist_markdown.strip():
@@ -199,7 +207,10 @@ class ContestadorLoopEngine:
             authorization_gates=state.get("authorization_gates", []),
         )
         run_id = f"run_{uuid.uuid4().hex[:10]}"
-        session_id = await self.opencode.create_session(title=f"Contestador {run_id}: {objective[:40]}")
+        session_id = await self.opencode.create_session(
+            title=f"Contestador {run_id}: {objective[:40]}",
+            model_id=state.get("selected_model"),
+        )
 
         state.update(
             {
@@ -326,7 +337,7 @@ class ContestadorLoopEngine:
                 session_id=state.get("session_id", ""),
                 system_prompt=compiled["system_prompt"],
                 user_prompt=prompt_to_send,
-                model_id=geo_plan["recommended_model"],
+                model_id=state.get("selected_model") or geo_plan["recommended_model"],
                 geo_phase=geo_plan["active_phase"],
                 workspace_path=state.get("workspace_path", self.settings.workspace_path),
                 checklist_items=checklist_objs,

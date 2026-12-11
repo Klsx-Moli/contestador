@@ -238,9 +238,33 @@ function applyLoopStateToUI(loop, perplexity) {
   }
 }
 
+function modelRef(model) {
+  const providerMap = {
+    'openrouter-free': 'openrouter',
+    'opencode-free': 'opencode',
+    'nous-free': 'opencode-go',
+    'commandcode-free': 'commandcode',
+    'commandcode-cheap': 'commandcode',
+  };
+  const provider = providerMap[model.provider] || 'opencode';
+  const effort = ['openrouter', 'commandcode', 'opencode'].includes(provider) ? '#max' : '';
+  return `${provider}/${model.id}${effort}`;
+}
+
 async function refreshFullState() {
   const data = await apiCall('/api/state');
   appState.geoRoutesCatalog = data.geo_routes || {};
+  const select = el('model-select');
+  if (select && !select.dataset.loaded) {
+    select.innerHTML = '<option value="">Automático según ruta GEO</option>';
+    for (const model of data.free_models || []) {
+      const option = document.createElement('option');
+      option.value = modelRef(model);
+      option.textContent = `${model.name} · ${model.provider}${model.provider === 'openrouter-free' ? ' · effort=max' : ''}`;
+      select.appendChild(option);
+    }
+    select.dataset.loaded = '1';
+  }
   applyLoopStateToUI(data.loop, data.perplexity);
   renderTurns(data.turns || []);
   renderReviews(data.reviews || []);
@@ -320,6 +344,7 @@ function wireControls() {
           checklist_markdown: el('checklist-textarea').value,
           evidence_rule_enabled: el('toggle-evidence-rule').checked,
           authorization_gates: gateVal ? [gateVal] : [],
+          model_id: el('model-select').value || null,
         }),
       });
       applyLoopStateToUI(res.loop);

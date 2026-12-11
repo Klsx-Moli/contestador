@@ -30,6 +30,7 @@ class LoopStartRequest(BaseModel):
     max_turns: int = 6
     authorization_gates: list[str] = Field(default_factory=list)
     wait_for_completion: bool = False
+    model_id: str | None = None
 
 
 class WorkspaceRequest(BaseModel):
@@ -141,6 +142,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             max_turns=req.max_turns,
             authorization_gates=req.authorization_gates,
             wait_for_completion=req.wait_for_completion,
+            model_id=req.model_id,
         )
         return {"ok": True, "loop": state, "turns": store.list_turns(run_id=state.get("run_id") or None, limit=25)}
 

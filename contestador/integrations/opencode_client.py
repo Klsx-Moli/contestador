@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -27,16 +28,17 @@ class OpenCodeClient:
         """Comprueba `GET /global/health` en `OPENCODE_URL`. Si no está activo, reporta shim embebido listo."""
         try:
             async with httpx.AsyncClient(timeout=2.5, auth=self._auth()) as client:
-                resp = await client.get(f"{self.settings.opencode_url}/global/health")
-                if resp.status_code == 200:
-                    data = resp.json()
-                    if data.get("healthy"):
-                        return {
-                            "ok": True,
-                            "mode": "OPENCODE_EXTERNAL_SERVER",
-                            "url": self.settings.opencode_url,
-                            "version": data.get("version", "1.x"),
-                        }
+                for path in ("/api/info", "/global/health"):
+                    resp = await client.get(f"{self.settings.opencode_url}{path}")
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        if data.get("healthy") or data.get("version"):
+                            return {
+                                "ok": True,
+                                "mode": "OPENCODE_EXTERNAL_SERVER",
+                                "url": self.settings.opencode_url,
+                                "version": data.get("version", "1.x"),
+                            }
         except Exception:
             pass
 
@@ -56,17 +58,42 @@ class OpenCodeClient:
             "version": "1.1.0-shim",
         }
 
-    async def create_session(self, title: str) -> str:
+    @staticmethod
+    def _parse_model_ref(ref: str | None) -> dict[str, str] | None:
+        if not ref or not ref.strip():
+            return None
+        base, _, variant = ref.strip().partition("#")
+        if "/" in base:
+            provider, name = base.split("/", 1)
+        else:
+            provider, name = "opencode", base
+        parsed = {"providerID": provider, "id": name}
+        if variant:
+            parsed["variant"] = variant
+        return parsed
+
+    async def create_session(self, title: str, model_id: str | None = None) -> str:
         health = await self.check_health()
         if health["mode"] == "OPENCODE_EXTERNAL_SERVER":
             async with httpx.AsyncClient(timeout=10.0, auth=self._auth()) as client:
                 resp = await client.post(
-                    f"{self.settings.opencode_url}/session",
+                    f"{self.settings.opencode_url}/api/session",
                     json={"title": title[:100]},
                 )
                 resp.raise_for_status()
                 body = resp.json()
-                return str(body.get("id") or "ses_opencode")
+                data = body.get("data", body) if isinstance(body, dict) else body
+                session_id = str(data.get("id") or "ses_opencode")
+                model_ref = self._parse_model_ref(model_id)
+                if model_ref:
+                    try:
+                        await client.post(
+                            f"{self.settings.opencode_url}/api/session/{session_id}/model",
+                            json={"model": model_ref},
+                        )
+                    except Exception:
+                        pass
+                return session_id
         return f"ses_local_{ abs(hash(title)) % 1000000:06d}"
 
     async def abort_session(self, session_id: str) -> bool:
@@ -96,25 +123,40 @@ class OpenCodeClient:
 
         # 1. Servidor OpenCode externo activo (`POST /session/:id/message`)
         if health["mode"] == "OPENCODE_EXTERNAL_SERVER":
-            payload = {
-                "system": system_prompt,
-                "parts": [{"type": "text", "text": user_prompt}],
-            }
+            full_text = f"[SYSTEM]\n{system_prompt}\n\n[USER]\n{user_prompt}"
             async with httpx.AsyncClient(timeout=180.0, auth=self._auth()) as client:
                 resp = await client.post(
-                    f"{self.settings.opencode_url}/session/{session_id}/message",
-                    json=payload,
+                    f"{self.settings.opencode_url}/api/session/{session_id}/prompt",
+                    json={"text": full_text},
                 )
                 resp.raise_for_status()
-                data = resp.json()
-                parts = data.get("parts", []) if isinstance(data, dict) else []
-                reply_text = "\n".join(
-                    p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text"
-                ).strip()
+                reply_text = ""
+                for _ in range(30):
+                    await asyncio.sleep(1.0)
+                    msg_resp = await client.get(
+                        f"{self.settings.opencode_url}/api/session/{session_id}/message"
+                    )
+                    if msg_resp.status_code != 200:
+                        continue
+                    payload = msg_resp.json()
+                    messages = payload.get("data", []) if isinstance(payload, dict) else payload
+                    texts = []
+                    for message in messages:
+                        if not isinstance(message, dict) or message.get("type") != "assistant":
+                            continue
+                        parts = message.get("content") or message.get("parts") or []
+                        for part in parts:
+                            if isinstance(part, dict) and part.get("type") == "text":
+                                texts.append(part.get("text", ""))
+                        if message.get("text"):
+                            texts.append(message["text"])
+                    reply_text = "\n".join(t for t in texts if t).strip()
+                    if reply_text:
+                        break
                 return {
                     "mode": "OPENCODE_EXTERNAL_SERVER",
                     "model_used": model_id,
-                    "reply": reply_text or str(data),
+                    "reply": reply_text or "BLOCKED: el servidor OpenCode no devolvió texto.",
                 }
 
         # 2. Proveedor OpenAI-compatible externo (Hermes Gateway / Nous / OpenRouter)
