@@ -67,6 +67,11 @@ function renderState(data) {
   statusEl.className = `badge ${status === "RUNNING" || status === "COMPLETED" ? "running" : status === "PAUSED" || status === "AWAITING_GATE" ? "paused" : "idle"}`
   statusEl.textContent = STATUS_LABEL[status] || status
 
+  const playButton = $("floating-play")
+  const running = status === "RUNNING"
+  playButton.textContent = running ? "⏸" : "▶"
+  playButton.classList.toggle("running", running)
+
   goalInput.value = loop.objective || goalInput.value
   $("goal-label").textContent = loop.objective ? `Objetivo actual: ${loop.objective.slice(0, 300)}${loop.objective.length > 300 ? "…" : ""}` : "Objetivo actual: ninguno"
 
@@ -385,11 +390,20 @@ document.querySelectorAll("#route-grid button").forEach((button) => {
   button.addEventListener("click", () => selectRoute(button.dataset.route))
 })
 
-const floating = document.createElement("button")
-floating.className = "floating-toolbox"
-floating.textContent = "🧰 Herramientas"
-floating.addEventListener("click", () => document.querySelector(".tool-grid")?.scrollIntoView({ behavior: "smooth", block: "start" }))
-document.body.appendChild(floating)
+$("floating-toolbox").addEventListener("click", () => document.querySelector(".tool-grid")?.scrollIntoView({ behavior: "smooth", block: "start" }))
+
+$("floating-play").addEventListener("click", () => {
+  const status = state.status || "IDLE"
+  if (status === "RUNNING") {
+    action("pause", "Pausado desde el control flotante")
+  } else if (status === "PAUSED") {
+    action("resume", "Reanudado desde el control flotante")
+  } else {
+    start()
+  }
+})
+
+$("floating-stop").addEventListener("click", () => action("stop", "Detenido desde el control flotante"))
 
 $("btn-add-checklist").addEventListener("click", async () => {
   try {

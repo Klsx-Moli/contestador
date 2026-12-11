@@ -162,14 +162,44 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .model-item:hover > .effort-sub { display: grid; }
 .effort-sub button { border: 0; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: center; padding: 8px 6px; }
 
-.floating-toolbox {
+.floating-stack {
   position: fixed;
   top: 12px;
   right: 14px;
   z-index: 80;
-  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.floating-btn {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
   background: var(--accent);
   color: #071012;
-  font-weight: 700;
   border-color: var(--accent);
+  font-weight: 700;
+}
+
+.floating-btn.stop {
+  background: #4a1f22;
+  color: #ffb3ad;
+  border-color: #8f3a3f;
+}
+
+.floating-btn.stop:hover { background: #6b2b30; border-color: var(--danger); }
+
+@keyframes neon-breathe {
+  0%   { box-shadow: 0 0 6px rgba(127, 209, 201, .35); filter: brightness(1); }
+  50%  { box-shadow: 0 0 22px rgba(127, 209, 201, .95), 0 0 40px rgba(127, 209, 201, .45); filter: brightness(1.35); }
+  100% { box-shadow: 0 0 6px rgba(127, 209, 201, .35); filter: brightness(1); }
+}
+
+.floating-btn.running {
+  animation: neon-breathe 2.6s ease-in-out infinite;
 }
