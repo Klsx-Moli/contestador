@@ -12,6 +12,7 @@ let state = { status: "IDLE", goal: "" }
 let geoRoute = "PLAN"
 let seenTurns = new Set()
 let seenReviews = new Set()
+let seenLive = new Set()
 let firstLoad = true
 
 const STATUS_LABEL = {
@@ -435,6 +436,21 @@ $("btn-uibinder-audit").addEventListener("click", async () => {
   } catch (e) { $("extra-result").textContent = e.message }
 })
 
+async function loadLive() {
+  try {
+    const data = await api("/api/live")
+    for (const message of data.messages || []) {
+      if (seenLive.has(message.id)) continue
+      seenLive.add(message.id)
+      if (firstLoad) continue
+      addLine(message.text.slice(0, 600), "message")
+    }
+  } catch {
+    // El feed still no está listo.
+  }
+}
+
 loadCatalog()
 loadState()
-setInterval(loadState, 2000)
+loadLive()
+setInterval(() => { loadState(); loadLive() }, 2000)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -113,6 +114,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/opencode-shim/global/health")
     async def api_opencode_shim_health() -> dict[str, Any]:
         return {"healthy": True, "version": "1.1.0-contestador-shim"}
+
+    @app.get("/api/live")
+    async def api_live_messages() -> dict[str, Any]:
+        """Mensajes intermedios del modelo en la sesión actual (para el chat en vivo)."""
+        sid = engine.get_state().get("session_id")
+        if not sid:
+            return {"ok": True, "messages": []}
+        from ..integrations.opencode_client import OpenCodeClient
+        client = OpenCodeClient(cfg)
+        health = await client.check_health()
+        if health["mode"] != "OPENCODE_EXTERNAL_SERVER":
+            return {"ok": True, "messages": []}
+        try:
+            async with httpx.AsyncClient(timeout=8.0, auth=client._auth()) as http:
+                response = await http.get(f"{cfg.opencode_url}/api/session/{sid}/message")
+            raw = response.json().get("data", []) if response.status_code == 200 else []
+        except Exception:
+            raw = []
+        messages = []
+        for message in raw:
+            if message.get("type") != "assistant":
+                continue
+            text = " ".join(
+                part.get("text", "")
+                for part in (message.get("content") or [])
+                if isinstance(part, dict) and part.get("type") == "text"
+            ).strip()
+            if text:
+                messages.append({"id": message.get("id"), "text": text})
+        return {"ok": True, "messages": messages[-12:]}
 
     @app.get("/api/models/tree")
     async def api_models_tree() -> dict[str, Any]:
