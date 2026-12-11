@@ -365,6 +365,55 @@ class ContestadorLoopEngine:
         self.store.set_state("loop_state", state)
         self.store.log_event("REVIEWER_HEARTBEAT", state["last_message"], {"run_id": state.get("run_id"), "injected": ok})
 
+    @staticmethod
+    def _model_failed(reply: str) -> bool:
+        text = (reply or "").lower()
+        markers = (
+            "free usage limit",
+            "usage limit",
+            "doesn't have opencode go",
+            "model not found",
+            "authentication token is invalid",
+            "unauthorized",
+            "provider.auth",
+            "rate limit",
+            "429",
+            "402",
+        )
+        return any(marker in text for marker in markers)
+
+    async def _send_with_flow(
+        self,
+        state: dict[str, Any],
+        compiled: dict[str, Any],
+        prompt_to_send: str,
+        checklist_objs: list[ChecklistItem],
+        geo_plan: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Ejecuta el turno gratis primero y cae a la cadena barata si el modelo falla."""
+        flow = self.settings.load_json_config("model_flow.json")
+        primary = state.get("selected_model") or geo_plan["recommended_model"]
+        chain = [primary] + [m for m in flow.get("executor_chain", []) if m != primary]
+        result: dict[str, Any] = {}
+        for candidate in chain:
+            result = await self.opencode.send_turn(
+                session_id=state.get("session_id", ""),
+                system_prompt=compiled["system_prompt"],
+                user_prompt=prompt_to_send,
+                model_id=candidate,
+                geo_phase=geo_plan["active_phase"],
+                workspace_path=state.get("workspace_path", self.settings.workspace_path),
+                checklist_items=checklist_objs,
+            )
+            if not self._model_failed(result.get("reply", "")):
+                if candidate != primary:
+                    state["selected_model"] = candidate
+                    state["last_message"] = f"Modelo conmutado a {candidate} por falta de cuota del anterior."
+                    self.store.set_state("loop_state", state)
+                    self.store.log_event("MODEL_FALLBACK", state["last_message"], {"model": candidate})
+                return result
+        return result
+
     async def _run_worker(self, run_id: str) -> None:
         next_continuation_prompt: str | None = None
         while not self._stop_requested:
@@ -399,15 +448,7 @@ class ContestadorLoopEngine:
                 else compiled["compiled_prompt"]
             )
 
-            turn_res = await self.opencode.send_turn(
-                session_id=state.get("session_id", ""),
-                system_prompt=compiled["system_prompt"],
-                user_prompt=prompt_to_send,
-                model_id=state.get("selected_model") or geo_plan["recommended_model"],
-                geo_phase=geo_plan["active_phase"],
-                workspace_path=state.get("workspace_path", self.settings.workspace_path),
-                checklist_items=checklist_objs,
-            )
+            turn_res = await self._send_with_flow(state, compiled, prompt_to_send, checklist_objs, geo_plan)
 
             reply_text = turn_res["reply"]
             reconciliation = reconcile_checklist_with_evidence(

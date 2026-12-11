@@ -169,6 +169,15 @@ class ReviewerRouter:
         )
         if is_model:
             text = await self._model_review(prompt)
+            lowered = (text or "").lower()
+            if any(marker in lowered for marker in ("usage limit", "unauthorized", "model not found", "provider.auth", "rate limit")):
+                return await asyncio.to_thread(
+                    self.flint.review_turn,
+                    assistant_reply=assistant_reply,
+                    geo_plan=geo_plan,
+                    reconciliation=reconciliation,
+                    evidence_rule_enabled=evidence_rule_enabled,
+                )
         else:
             text = await asyncio.to_thread(self._run_external, prompt)
         upper = text.upper()

@@ -1,0 +1,28 @@
+{
+  "policy": "FREE_FIRST_THEN_CHEAP_GOAT",
+  "executor_chain": [
+    "opencode/subq-savant-1.4-free#max",
+    "opencode/deepseek-v4.1-flash-free#max",
+    "opencode/glm-5.3-flash-free#max",
+    "opencode/kimi-k2.5-free#max",
+    "commandcode/deepseek-v4.1-flash-fast#max",
+    "commandcode/glm-5.3-flash#max",
+    "commandcode/qwen3.7-flash#max"
+  ],
+  "reviewer_chain": [
+    "commandcode/deepseek-v4.1-flash#max",
+    "commandcode/flint-free#max",
+    "opencode/subq-savant-1.4-free#max"
+  ],
+  "long_context_chain": [
+    "opencode/kimi-k2.5-free#max",
+    "opencode/minimax-m2-free#max",
+    "commandcode/kimi-k2.5-free#max"
+  ],
+  "research": {
+    "chat": "perplexity/sonar-pro",
+    "deep_research": "perplexity/sonar-deep-research",
+    "desktop_bridge": "comet"
+  },
+  "notes": "Gratis de OpenCode primero (sin cuota), después GOAT barato de Command Code. El revisor usa DeepSeek 4.1 Flash con respaldo Flint free."
+}
