@@ -89,17 +89,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     store = ContestadorStore(cfg.db_path)
     engine = ContestadorLoopEngine(cfg, store)
 
-    async def _heartbeat_loop() -> None:
-        while True:
-            await asyncio.sleep(30)
-            try:
-                await engine.heartbeat_check()
-            except Exception:
-                pass
-
-    @app.on_event("startup")
-    async def _start_heartbeat() -> None:
-        asyncio.create_task(_heartbeat_loop())
     validator = SystemValidator(cfg)
     geo_router = GeoRouter(cfg)
     pplx_bridge = PerplexityBridge(cfg)
@@ -120,6 +109,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = cfg
     app.state.store = store
     app.state.engine = engine
+
+    async def _heartbeat_loop() -> None:
+        while True:
+            await asyncio.sleep(30)
+            try:
+                await engine.heartbeat_check()
+            except Exception:
+                pass
+
+    @app.on_event("startup")
+    async def _start_heartbeat() -> None:
+        asyncio.create_task(_heartbeat_loop())
 
     @app.get("/api/health")
     async def api_health() -> dict[str, Any]:
