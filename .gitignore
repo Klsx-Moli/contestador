@@ -29,3 +29,7 @@ node_modules/
 
 server.log
 server.err
+.chatgpt-review-input.txt
+.chatgpt-review-output.txt
+.perplexity-input.txt
+.perplexity-output.txt
