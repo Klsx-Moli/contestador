@@ -263,6 +263,8 @@ async function refreshFullState() {
       option.textContent = `${model.name} · ${model.provider}${model.provider === 'openrouter-free' ? ' · effort=max' : ''}`;
       select.appendChild(option);
     }
+    const preferred = data.loop?.selected_model || data.default_model || 'opencode/subq-savant-1.4-free#max';
+    if ([...select.options].some((option) => option.value === preferred)) select.value = preferred;
     select.dataset.loaded = '1';
   }
   applyLoopStateToUI(data.loop, data.perplexity);

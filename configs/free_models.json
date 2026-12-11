@@ -21,6 +21,20 @@
       "specialty": "Revisor determinista de evidencia [x], contratos y riesgos"
     },
     {
+      "id": "subq-savant-1.4-free",
+      "name": "SubQ Savant 1.4 Free",
+      "provider": "opencode-free",
+      "context_window": 131072,
+      "effort": "max",
+      "cost_tier": "free",
+      "recommended_geo_routes": [
+        "PLAN",
+        "AUDIT",
+        "VALIDATE"
+      ],
+      "specialty": "Planificacion y razonamiento profundo con evidencia"
+    },
+    {
       "id": "deepseek-v4.1-flash-free",
       "name": "DeepSeek V4.1 Flash Free",
       "provider": "opencode-free",
@@ -227,5 +241,6 @@
       ],
       "specialty": "GOAT bajo coste divergencia"
     }
-  ]
+  ],
+  "default_model": "opencode/subq-savant-1.4-free#max"
 }

@@ -123,6 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "research": store.list_research(limit=8),
             "geo_routes": geo_router.routes,
             "default_geo_route": geo_router.default_route,
+            "default_model": free_models.get("default_model"),
             "free_models": free_models.get("models", []),
             "reviewer": free_models.get("reviewer", {}),
             "perplexity": pplx_bridge.status_summary(),

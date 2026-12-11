@@ -67,8 +67,9 @@ class ContestadorLoopEngine:
             state["geo_route"] = self.geo_router.default_route
         if "evidence_rule_enabled" not in state:
             state["evidence_rule_enabled"] = True
-        if "selected_model" not in state:
-            state["selected_model"] = None
+        if not state.get("selected_model"):
+            catalog = self.settings.load_json_config("free_models.json")
+            state["selected_model"] = catalog.get("default_model")
         return state
 
     def update_preferences(
