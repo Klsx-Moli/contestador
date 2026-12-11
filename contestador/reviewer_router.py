@@ -170,7 +170,10 @@ class ReviewerRouter:
         if is_model:
             text = await self._model_review(prompt)
             lowered = (text or "").lower()
-            if any(marker in lowered for marker in ("usage limit", "unauthorized", "model not found", "provider.auth", "rate limit")):
+            if not (text or "").strip() or any(
+                marker in lowered
+                for marker in ("usage limit", "unauthorized", "model not found", "provider.auth", "rate limit")
+            ):
                 return await asyncio.to_thread(
                     self.flint.review_turn,
                     assistant_reply=assistant_reply,

@@ -118,12 +118,10 @@ function renderState(data) {
   if (loop.workspace_path && document.activeElement !== $("workspace")) $("workspace").value = loop.workspace_path
   // No pisar una selección recién hecha por el usuario mientras se guarda en el servidor.
   if (loop.selected_model && Date.now() - localModelAt > 5000 && modelIdInput.value !== loop.selected_model) {
-    modelIdInput.value = loop.selected_model
-    $("model-trigger").textContent = `MODELO: ${loop.selected_model}`
+    setModelDisplay(loop.selected_model, loop.selected_model)
   }
   if (loop.reviewer_id && Date.now() - localReviewerAt > 5000 && reviewerIdInput.value !== loop.reviewer_id) {
-    reviewerIdInput.value = loop.reviewer_id
-    $("reviewer-trigger").textContent = `REVISOR: ${loop.reviewer_id}`
+    setReviewerDisplay(loop.reviewer_id, loop.reviewer_id)
   }
   if (loop.review_role && [...reviewRoleSelect.options].some((o) => o.value === loop.review_role)) reviewRoleSelect.value = loop.review_role
   if (loop.geo_route) {
@@ -160,10 +158,39 @@ function renderNewActivity(data) {
 let localModelAt = 0
 let localReviewerAt = 0
 
-function chooseModel(value, label) {
+function setModelDisplay(value, label) {
   modelIdInput.value = value
-  $("model-trigger").textContent = `MODELO: ${label}`
-  $("model-picker").classList.remove("open")
+  $("model-trigger").textContent = `MODELO: ${label || value}`
+}
+
+function setReviewerDisplay(value, label) {
+  reviewerIdInput.value = value
+  $("reviewer-trigger").textContent = `REVISOR: ${label || value}`
+}
+
+function closeMenus() {
+  document.querySelectorAll(".model-picker.open").forEach((picker) => picker.classList.remove("open"))
+}
+
+function openPicker(picker) {
+  closeMenus()
+  picker.classList.add("open")
+  const menu = picker.querySelector(".model-menu")
+  const rect = picker.getBoundingClientRect()
+  const spaceBelow = window.innerHeight - rect.bottom - 12
+  const spaceAbove = rect.top - 12
+  if (spaceBelow < 260 && spaceAbove > spaceBelow) {
+    picker.classList.add("drop-up")
+    menu.style.maxHeight = `${Math.max(200, Math.min(spaceAbove, window.innerHeight * 0.85))}px`
+  } else {
+    picker.classList.remove("drop-up")
+    menu.style.maxHeight = `${Math.max(200, Math.min(spaceBelow, window.innerHeight * 0.85))}px`
+  }
+}
+
+function chooseModel(value, label) {
+  setModelDisplay(value, label)
+  closeMenus()
   localModelAt = Date.now()
   post("/api/model/select", { model_id: value })
     .then((data) => addLine(`Modelo guardado: ${value}${data.switched ? " (aplicado a la sesión)" : ""}`, "message"))
@@ -178,6 +205,9 @@ async function loadCatalog() {
     function buildPicker(menuId, onChoose) {
       const root = $(menuId)
       root.innerHTML = ""
+      const fold = (elements, keep) => {
+        elements.forEach((el) => { if (el !== keep) el.classList.remove("open") })
+      }
       const addModels = (models, groupLabel, target) => {
         if (groupLabel) {
           const header = document.createElement("div")
@@ -190,6 +220,7 @@ async function loadCatalog() {
           const item = document.createElement("div")
           item.className = "model-item"
           const label = document.createElement("button")
+          label.type = "button"
           label.className = "model-label"
           label.innerHTML = `<span>${model.name}</span><span class="model-tag">${model.tag || ""}</span>`
           item.appendChild(label)
@@ -199,6 +230,7 @@ async function loadCatalog() {
             sub.className = "effort-sub"
             for (const effort of efforts) {
               const option = document.createElement("button")
+              option.type = "button"
               option.textContent = effort
               option.addEventListener("click", (event) => {
                 event.stopPropagation()
@@ -208,8 +240,16 @@ async function loadCatalog() {
               sub.appendChild(option)
             }
             item.appendChild(sub)
+            label.addEventListener("click", (event) => {
+              event.stopPropagation()
+              fold(root.querySelectorAll(".model-item.open"), item)
+              item.classList.toggle("open")
+            })
           } else {
-            label.addEventListener("click", () => onChoose(model.id, model.name))
+            label.addEventListener("click", (event) => {
+              event.stopPropagation()
+              onChoose(model.id, model.name)
+            })
           }
           target.appendChild(item)
         }
@@ -219,8 +259,9 @@ async function loadCatalog() {
         const block = document.createElement("div")
         block.className = "model-provider"
         const heading = document.createElement("button")
+        heading.type = "button"
         heading.className = "model-label"
-        heading.textContent = `▸ ${provider.label}`
+        heading.innerHTML = `<span class="caret">▸</span> <span>${provider.label}</span>`
         block.appendChild(heading)
         const sub = document.createElement("div")
         sub.className = "model-sub"
@@ -231,30 +272,163 @@ async function loadCatalog() {
           addModels(provider.models || [], "", sub)
         }
         block.appendChild(sub)
+        heading.addEventListener("click", (event) => {
+          event.stopPropagation()
+          fold(root.querySelectorAll(".model-provider.open"), block)
+          block.classList.toggle("open")
+        })
         root.appendChild(block)
       }
     }
 
     buildPicker("model-menu", chooseModel)
     buildPicker("reviewer-menu", (value, label) => selectReviewer(value, label))
+    if (!$("reviewer-menu").childElementCount) {
+      await renderReviewerFallback()
+    }
     if (!modelIdInput.value && data.default) chooseModel(data.default, data.default)
     if (!reviewerIdInput.value) selectReviewer("flint-40b-free", "Local determinista", true)
   } catch (e) {
     $("model-hint").textContent = `Catálogo no disponible: ${e.message}`
+    await renderReviewerFallback()
+  }
+}
+
+async function renderReviewerFallback(reviewers) {
+  const menu = $("reviewer-menu")
+  if (!menu || menu.childElementCount) return
+  let list = reviewers
+  if (!list || !Object.keys(list).length) {
+    try {
+      const st = await api("/api/state")
+      list = st.reviewers
+    } catch {
+      // Sin servidor: queda el revisor local por defecto.
+    }
+  }
+  list = list && Object.keys(list).length ? list : { "flint-40b-free": "Local determinista (Anti-Goodhart)" }
+  for (const [id, label] of Object.entries(list)) {
+    const item = document.createElement("div")
+    item.className = "model-provider"
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "model-label"
+    button.textContent = label
+    button.addEventListener("click", (event) => {
+      event.stopPropagation()
+      selectReviewer(id, label)
+    })
+    item.appendChild(button)
+    menu.appendChild(item)
+  }
+}
+
+function modelRefId(model, effort) {
+  const prefix = {
+    "opencode-free": "opencode",
+    "openrouter-free": "openrouter",
+    "nous-free": "opencode-go",
+    "commandcode-free": "commandcode",
+    "commandcode-cheap": "commandcode",
+  }[model.provider] || "opencode"
+  const base = `${prefix}/${model.id}`
+  return effort ? `${base}#${effort}` : base
+}
+
+function renderModelFallback(models, defaultModel) {
+  const menu = $("model-menu")
+  if (!menu || menu.childElementCount || !(models || []).length) return
+  const order = ["max", "xhigh", "high", "medium", "low", "minimal"]
+  const block = document.createElement("div")
+  block.className = "model-provider open"
+  const heading = document.createElement("button")
+  heading.type = "button"
+  heading.className = "model-label"
+  heading.innerHTML = `<span class="caret">▸</span> <span>Catálogo local</span>`
+  const sub = document.createElement("div")
+  sub.className = "model-sub"
+  for (const model of models) {
+    const efforts = [...(model.variants || (model.effort ? [model.effort] : []))].sort(
+      (a, b) => order.indexOf(a) - order.indexOf(b)
+    )
+    const item = document.createElement("div")
+    item.className = "model-item"
+    const label = document.createElement("button")
+    label.type = "button"
+    label.className = "model-label"
+    label.innerHTML = `<span>${model.name || model.id}</span><span class="model-tag">${model.cost_tier || "free"}</span>`
+    item.appendChild(label)
+    if (efforts.length) {
+      const effortsBox = document.createElement("div")
+      effortsBox.className = "effort-sub"
+      for (const effort of efforts) {
+        const option = document.createElement("button")
+        option.type = "button"
+        option.textContent = effort
+        option.addEventListener("click", (event) => {
+          event.stopPropagation()
+          chooseModel(modelRefId(model, effort), `${model.name || model.id} #${effort}`)
+        })
+        effortsBox.appendChild(option)
+      }
+      item.appendChild(effortsBox)
+      label.addEventListener("click", (event) => {
+        event.stopPropagation()
+        sub.querySelectorAll(".model-item.open").forEach((el) => { if (el !== item) el.classList.remove("open") })
+        item.classList.toggle("open")
+      })
+    } else {
+      label.addEventListener("click", (event) => {
+        event.stopPropagation()
+        chooseModel(modelRefId(model), model.name || model.id)
+      })
+    }
+    sub.appendChild(item)
+  }
+  heading.addEventListener("click", (event) => {
+    event.stopPropagation()
+    block.classList.toggle("open")
+  })
+  block.appendChild(heading)
+  block.appendChild(sub)
+  menu.appendChild(block)
+  if (!modelIdInput.value && defaultModel) setModelDisplay(defaultModel, defaultModel)
+}
+
+async function bootstrapPickers() {
+  try {
+    const st = await api("/api/state")
+    renderModelFallback(st.free_models || [], st.default_model)
+    await renderReviewerFallback(st.reviewers)
+    if (!reviewerIdInput.value) {
+      const id = st.reviewer?.id || "flint-40b-free"
+      setReviewerDisplay(id, (st.reviewers || {})[id] || id)
+    }
+  } catch {
+    // El catálogo completo llegará por /api/models/tree.
   }
 }
 
 $("model-trigger").addEventListener("click", (event) => {
   event.stopPropagation()
-  $("model-picker").classList.toggle("open")
+  const picker = $("model-picker")
+  if (picker.classList.contains("open")) closeMenus()
+  else openPicker(picker)
+})
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".model-picker")) closeMenus()
+})
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeMenus()
 })
 
 async function loadState() {
   try {
     const data = await api("/api/state")
     if (!modelIdInput.value && data.default_model) {
-      modelIdInput.value = data.default_model
-      $("model-trigger").textContent = `MODELO: ${data.default_model}`
+      setModelDisplay(data.default_model, data.default_model)
     }
     if (!reviewRoleSelect.dataset.loaded) {
       reviewRoleSelect.innerHTML = ""
@@ -342,9 +516,8 @@ async function selectRoute(route) {
 
 async function selectReviewer(value, label, silent = false) {
   if (value) {
-    reviewerIdInput.value = value
-    $("reviewer-trigger").textContent = `REVISOR: ${label || value}`
-    $("reviewer-picker").classList.remove("open")
+    setReviewerDisplay(value, label)
+    closeMenus()
     localReviewerAt = Date.now()
   }
   if (silent) return
@@ -365,7 +538,9 @@ $("workspace-here").addEventListener("click", () => applyWorkspace("C:\\Users\\K
 
 $("reviewer-trigger").addEventListener("click", (event) => {
   event.stopPropagation()
-  $("reviewer-picker").classList.toggle("open")
+  const picker = $("reviewer-picker")
+  if (picker.classList.contains("open")) closeMenus()
+  else openPicker(picker)
 })
 reviewRoleSelect.addEventListener("change", () => selectReviewer())
 $("start").addEventListener("click", start)
@@ -529,6 +704,7 @@ async function loadLive() {
   }
 }
 
+bootstrapPickers()
 loadCatalog()
 loadState()
 loadLive()

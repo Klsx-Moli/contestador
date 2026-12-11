@@ -15,6 +15,7 @@ COMMANDCODE_MODELS = [
     ("glyph-cluster-free", "Glyph Cluster free (GOAT)", "free"),
     ("subq-savant-1.4-free", "SubQ Savant 1.4 free", "free"),
     ("clyster-free", "Clyster free", "free"),
+    ("deepseek-v4.1-flash", "DeepSeek V4.1 Flash (GOAT normal)", "cheap"),
     ("deepseek-v4.1-flash-fast", "DeepSeek V4.1 Flash Fast (bajo coste)", "cheap-code"),
     ("glm-5.3-flash", "GLM 5.3 Flash (bajo coste)", "cheap-code"),
     ("qwen3-coder-32b-free", "Qwen3 Coder 32B (código)", "code"),

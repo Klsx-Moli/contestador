@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import asyncio
+import time
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -167,15 +168,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/models/tree")
     async def api_models_tree() -> dict[str, Any]:
+        cached = getattr(app.state, "models_tree_cache", None)
+        now = time.monotonic()
+        if cached and now - cached[0] < 60:
+            return {"ok": True, **cached[1]}
         live: list[dict[str, Any]] = []
         try:
-            async with httpx.AsyncClient(timeout=6.0, auth=engine.opencode._auth()) as http:
-                response = await http.get(f"{cfg.opencode_url}/api/model")
+            async with httpx.AsyncClient(timeout=4.0, auth=engine.opencode._auth()) as http:
+                response = await asyncio.wait_for(
+                    http.get(f"{cfg.opencode_url}/api/model"), timeout=6.0
+                )
             if response.status_code == 200:
                 live = response.json().get("data", [])
         except Exception:
             live = []
-        return {"ok": True, **build_catalog(cfg.project_root, live_models=live)}
+        catalog = await asyncio.to_thread(build_catalog, cfg.project_root, live)
+        app.state.models_tree_cache = (now, catalog)
+        return {"ok": True, **catalog}
 
     @app.get("/api/state")
     async def api_get_state() -> dict[str, Any]:
