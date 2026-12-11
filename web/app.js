@@ -3,7 +3,8 @@ const $ = (id) => document.getElementById(id)
 const statusEl = $("status")
 const goalInput = $("goal")
 const modelIdInput = $("model-id")
-const reviewerSelect = $("reviewer-model")
+const reviewerIdInput = $("reviewer-id")
+const reviewRoleSelect = $("review-role")
 const logEl = $("log")
 const errorEl = $("error")
 
@@ -80,7 +81,11 @@ function renderState(data) {
     modelIdInput.value = loop.selected_model
     $("model-trigger").textContent = `MODELO: ${loop.selected_model}`
   }
-  if (loop.reviewer_id && [...reviewerSelect.options].some((o) => o.value === loop.reviewer_id)) reviewerSelect.value = loop.reviewer_id
+  if (loop.reviewer_id && reviewerIdInput.value !== loop.reviewer_id) {
+    reviewerIdInput.value = loop.reviewer_id
+    $("reviewer-trigger").textContent = `REVISOR: ${loop.reviewer_id}`
+  }
+  if (loop.review_role && [...reviewRoleSelect.options].some((o) => o.value === loop.review_role)) reviewRoleSelect.value = loop.review_role
   if (loop.geo_route) {
     geoRoute = loop.geo_route
     $("route-label").textContent = `Ruta actual: ${geoRoute}`
@@ -121,70 +126,72 @@ function chooseModel(value, label) {
 async function loadCatalog() {
   try {
     const data = await api("/api/models/tree")
-    let menu = $("model-menu")
-    menu.innerHTML = ""
     const order = ["max", "xhigh", "high", "medium", "low", "minimal"]
-    const addModels = (models, groupLabel) => {
-      if (groupLabel) {
-        const header = document.createElement("div")
-        header.className = "model-tag"
-        header.style.padding = "6px 10px"
-        header.textContent = `[${groupLabel}]`
-        menu.appendChild(header)
-      }
-      for (const model of models || []) {
-        const item = document.createElement("div")
-        item.className = "model-item"
-        const label = document.createElement("button")
-        label.className = "model-label"
-        label.innerHTML = `<span>${model.name}</span><span class="model-tag">${model.tag || ""}</span>`
-        item.appendChild(label)
-        const efforts = [...(model.efforts || [])].sort((a, b) => order.indexOf(a) - order.indexOf(b))
-        if (efforts.length) {
-          const sub = document.createElement("div")
-          sub.className = "effort-sub"
-          for (const effort of efforts) {
-            const option = document.createElement("button")
-            option.textContent = effort
-            option.addEventListener("click", (event) => {
-              event.stopPropagation()
-              const base = model.id.split("#")[0]
-              chooseModel(`${base}#${effort}`, `${model.name} #${effort}`)
-            })
-            sub.appendChild(option)
-          }
-          item.appendChild(sub)
-        } else {
-          label.addEventListener("click", () => chooseModel(model.id, model.name))
+
+    function buildPicker(menuId, onChoose) {
+      const root = $(menuId)
+      root.innerHTML = ""
+      const addModels = (models, groupLabel, target) => {
+        if (groupLabel) {
+          const header = document.createElement("div")
+          header.className = "model-tag"
+          header.style.padding = "6px 10px"
+          header.textContent = `[${groupLabel}]`
+          target.appendChild(header)
         }
-        menu.appendChild(item)
+        for (const model of models || []) {
+          const item = document.createElement("div")
+          item.className = "model-item"
+          const label = document.createElement("button")
+          label.className = "model-label"
+          label.innerHTML = `<span>${model.name}</span><span class="model-tag">${model.tag || ""}</span>`
+          item.appendChild(label)
+          const efforts = [...(model.efforts || [])].sort((a, b) => order.indexOf(a) - order.indexOf(b))
+          if (efforts.length) {
+            const sub = document.createElement("div")
+            sub.className = "effort-sub"
+            for (const effort of efforts) {
+              const option = document.createElement("button")
+              option.textContent = effort
+              option.addEventListener("click", (event) => {
+                event.stopPropagation()
+                const base = model.id.split("#")[0]
+                onChoose(`${base}#${effort}`, `${model.name} #${effort}`)
+              })
+              sub.appendChild(option)
+            }
+            item.appendChild(sub)
+          } else {
+            label.addEventListener("click", () => onChoose(model.id, model.name))
+          }
+          target.appendChild(item)
+        }
+      }
+
+      for (const provider of data.providers || []) {
+        const block = document.createElement("div")
+        block.className = "model-provider"
+        const heading = document.createElement("button")
+        heading.className = "model-label"
+        heading.textContent = `▸ ${provider.label}`
+        block.appendChild(heading)
+        const sub = document.createElement("div")
+        sub.className = "model-sub"
+        if (provider.kind === "research") {
+          addModels(provider.groups?.chat || [], "CHAT", sub)
+          addModels(provider.groups?.deep_research || [], "DEEP RESEARCH", sub)
+        } else {
+          addModels(provider.models || [], "", sub)
+        }
+        block.appendChild(sub)
+        root.appendChild(block)
       }
     }
 
-    for (const provider of data.providers || []) {
-      const block = document.createElement("div")
-      block.className = "model-provider"
-      const heading = document.createElement("button")
-      heading.className = "model-label"
-      heading.textContent = `▸ ${provider.label}`
-      block.appendChild(heading)
-
-      // El submenú se cuelga del bloque; addModels escribe temporalmente en un array.
-      const sub = document.createElement("div")
-      sub.className = "model-sub"
-      const target = menu
-      menu = sub
-      if (provider.kind === "research") {
-        addModels(provider.groups?.chat || [], "CHAT")
-        addModels(provider.groups?.deep_research || [], "DEEP RESEARCH")
-      } else {
-        addModels(provider.models || [], "")
-      }
-      menu = target
-      block.appendChild(sub)
-      menu.appendChild(block)
-    }
+    buildPicker("model-menu", chooseModel)
+    buildPicker("reviewer-menu", (value, label) => selectReviewer(value, label))
     if (!modelIdInput.value && data.default) chooseModel(data.default, data.default)
+    if (!reviewerIdInput.value) selectReviewer("flint-40b-free", "Local determinista", true)
   } catch (e) {
     $("model-hint").textContent = `Catálogo no disponible: ${e.message}`
   }
@@ -202,17 +209,16 @@ async function loadState() {
       modelIdInput.value = data.default_model
       $("model-trigger").textContent = `MODELO: ${data.default_model}`
     }
-    if (!reviewerSelect.dataset.loaded) {
-      reviewerSelect.innerHTML = ""
-      for (const [id, label] of Object.entries(data.reviewers || { "flint-40b-free": "Local determinista" })) {
+    if (!reviewRoleSelect.dataset.loaded) {
+      reviewRoleSelect.innerHTML = ""
+      for (const [id, label] of Object.entries(data.review_roles || { general: "General" })) {
         const option = document.createElement("option")
         option.value = id
-        option.textContent = label
-        reviewerSelect.appendChild(option)
+        option.textContent = `${id} — ${label}`
+        reviewRoleSelect.appendChild(option)
       }
-      const active = data.loop?.reviewer_id || "flint-40b-free"
-      if ([...reviewerSelect.options].some((o) => o.value === active)) reviewerSelect.value = active
-      reviewerSelect.dataset.loaded = "1"
+      reviewRoleSelect.value = data.loop?.review_role || "general"
+      reviewRoleSelect.dataset.loaded = "1"
     }
     renderState(data)
     renderNewActivity(data)
@@ -237,13 +243,14 @@ async function start() {
       workspace_path: $("workspace").value,
       geo_route: geoRoute,
       model_id: modelId,
-      reviewer_id: reviewerSelect.value,
+      reviewer_id: reviewerIdInput.value,
+      review_role: reviewRoleSelect.value,
       evidence_rule_enabled: $("evidence-rule").checked,
       max_turns: 12,
       wait_for_completion: false,
     })
     addLine(`Iniciado: ${goal}`, "message")
-    addLine(`Ruta ${geoRoute} · modelo ${modelId || "automático"} · revisor ${reviewerSelect.value}`, "message")
+    addLine(`Ruta ${geoRoute} · modelo ${modelId || "automático"} · revisor ${reviewerIdInput.value} (${reviewRoleSelect.value})`, "message")
     renderState(result)
     setTimeout(loadState, 400)
   } catch (e) {
@@ -286,10 +293,19 @@ async function selectRoute(route) {
   }
 }
 
-async function selectReviewer() {
+async function selectReviewer(value, label, silent = false) {
+  if (value) {
+    reviewerIdInput.value = value
+    $("reviewer-trigger").textContent = `REVISOR: ${label || value}`
+    $("reviewer-picker").classList.remove("open")
+  }
+  if (silent) return
   try {
-    await post("/api/reviewer/select", { reviewer_id: reviewerSelect.value })
-    $("tool-result").textContent = `Revisor: ${reviewerSelect.options[reviewerSelect.selectedIndex].text}`
+    await post("/api/reviewer/select", {
+      reviewer_id: reviewerIdInput.value,
+      review_role: reviewRoleSelect.value,
+    })
+    $("tool-result").textContent = `Revisor: ${reviewerIdInput.value} · rol ${reviewRoleSelect.value}`
   } catch (e) {
     errorEl.textContent = e.message
   }
@@ -299,7 +315,11 @@ $("workspace-apply").addEventListener("click", () => applyWorkspace($("workspace
 $("workspace-astro").addEventListener("click", () => applyWorkspace("C:\\ASTRA_WORK"))
 $("workspace-here").addEventListener("click", () => applyWorkspace("C:\\Users\\KLSX\\Music\\contestador"))
 
-$("reviewer-model").addEventListener("change", selectReviewer)
+$("reviewer-trigger").addEventListener("click", (event) => {
+  event.stopPropagation()
+  $("reviewer-picker").classList.toggle("open")
+})
+reviewRoleSelect.addEventListener("change", () => selectReviewer())
 $("start").addEventListener("click", start)
 $("pause").addEventListener("click", () => action("pause", "Pausado"))
 $("resume").addEventListener("click", () => action("resume", "Reanudado"))

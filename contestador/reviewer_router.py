@@ -31,17 +31,43 @@ class ReviewerRouter:
         "commandcode-free": "commandcode/flint-free#max",
     }
 
-    def __init__(self, settings: Any, opencode: Any = None, reviewer_id: str = "flint-40b-free"):
+    REVIEW_ROLES = {
+        "general": "Revisión general: corrección, completeness y coherencia",
+        "evidence": "Solo evidencia: verifica cada [x] con prueba real",
+        "risk": "Riesgo y seguridad:FRONTERAS, permisos y reversibilidad",
+        "adversarial": "RED_REVIEW: ataca la propuesta y busca fallos",
+        "code": "Revisión de código: diff, tests y contratos",
+        "research": "Fuentes y citas: contrasta evidencia externa",
+        "ux": "UI/UX: controles, accesibilidad y flujos reales",
+    }
+
+    def __init__(self, settings: Any, opencode: Any = None, reviewer_id: str = "flint-40b-free", review_role: str = "general"):
         self.settings = settings
         self.opencode = opencode
-        self.reviewer_id = reviewer_id if reviewer_id in self.REVIEWERS else "flint-40b-free"
+        self.reviewer_id = reviewer_id or "flint-40b-free"
+        self.review_role = review_role if review_role in self.REVIEW_ROLES else "general"
         self.flint = FlintReviewer(getattr(settings, "reviewer_model", "flint-40b-free"))
 
-    def set_reviewer(self, reviewer_id: str) -> dict[str, Any]:
-        if reviewer_id not in self.REVIEWERS:
+    def set_reviewer(self, reviewer_id: str, review_role: str | None = None) -> dict[str, Any]:
+        candidate = (reviewer_id or "").strip()
+        valid = (
+            candidate in self.REVIEWERS
+            or candidate in self.MODEL_REVIEWERS
+            or bool(re.fullmatch(r"[A-Za-z0-9_.\-]+/[^\s#]+(?:#[^\s#]+)?", candidate))
+        )
+        if not valid:
             return {"ok": False, "reviewer": self.reviewer_id, "error": "Revisor desconocido"}
-        self.reviewer_id = reviewer_id
-        return {"ok": True, "reviewer": reviewer_id, "label": self.REVIEWERS[reviewer_id]}
+        self.reviewer_id = candidate
+        if review_role:
+            if review_role not in self.REVIEW_ROLES:
+                return {"ok": False, "reviewer": self.reviewer_id, "error": "Rol de revisión desconocido"}
+            self.review_role = review_role
+        return {
+            "ok": True,
+            "reviewer": candidate,
+            "review_role": self.review_role,
+            "label": self.REVIEWERS.get(candidate, candidate),
+        }
 
     def _build_prompt(
         self,
@@ -53,6 +79,7 @@ class ReviewerRouter:
         return "\n".join(
             [
                 "Eres revisor independiente de un bucle GEO. Corrige al agente si se equivoca.",
+                f"ROL DE REVISIÓN: {self.review_role} — {self.REVIEW_ROLES.get(self.review_role, '')}",
                 f"Ruta: {geo_plan.get('effective_route')} · fase: {geo_plan.get('active_phase')} · riesgo: {geo_plan.get('risk')}",
                 f"Evidencia: verificados={reconciliation.get('verified_count', 0)} pendientes={reconciliation.get('pending_count', 0)} rechazados={reconciliation.get('rejected_count', 0)}",
                 "",
@@ -67,7 +94,7 @@ class ReviewerRouter:
     def _run_external(self, prompt: str) -> str:
         root = Path(self.settings.project_root)
         token = f"rev_{int(time.time())}"
-        if self.reviewer_id == "perplexity-comet":
+        if self.reviewer_id.startswith("perplexity") or self.reviewer_id == "perplexity-comet":
             inp = root / ".perplexity-input.txt"
             out = root / ".perplexity-output.txt"
             script = root / "Perplexity.ps1"
@@ -99,7 +126,7 @@ class ReviewerRouter:
         return "APROBAR: sin hallazgos externos (revisor no devolvió salida)."
 
     async def _model_review(self, prompt: str) -> str:
-        model_ref = self.MODEL_REVIEWERS[self.reviewer_id]
+        model_ref = self.MODEL_REVIEWERS.get(self.reviewer_id, self.reviewer_id)
         if not self.opencode:
             return "BLOQUEAR: no hay cliente OpenCode para el revisor de modelo."
         session_id = await self.opencode.create_session(title=f"Revisor {self.reviewer_id}", model_id=model_ref)
@@ -136,7 +163,11 @@ class ReviewerRouter:
             geo_plan=geo_plan,
             reconciliation=reconciliation,
         )
-        if self.reviewer_id in self.MODEL_REVIEWERS:
+        is_model = (
+            self.reviewer_id in self.MODEL_REVIEWERS
+            or self.reviewer_id.startswith(("opencode/", "commandcode/", "openrouter/", "ollama/", "hermes/"))
+        )
+        if is_model:
             text = await self._model_review(prompt)
         else:
             text = await asyncio.to_thread(self._run_external, prompt)

@@ -33,6 +33,7 @@ class LoopStartRequest(BaseModel):
     wait_for_completion: bool = False
     model_id: str | None = None
     reviewer_id: str | None = None
+    review_role: str | None = None
 
 
 class WorkspaceRequest(BaseModel):
@@ -133,6 +134,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "free_models": free_models.get("models", []),
             "reviewer": free_models.get("reviewer", {}),
             "reviewers": engine.reviewer.REVIEWERS,
+            "review_roles": engine.reviewer.REVIEW_ROLES,
             "perplexity": pplx_bridge.status_summary(),
         }
 
@@ -184,11 +186,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/reviewer/select")
     async def api_select_reviewer(req: dict[str, Any]) -> dict[str, Any]:
         reviewer_id = str(req.get("reviewer_id", "")).strip()
-        result = engine.reviewer.set_reviewer(reviewer_id)
+        review_role = req.get("review_role")
+        result = engine.reviewer.set_reviewer(reviewer_id, review_role)
         if result.get("ok"):
             state = engine.get_state()
             state["reviewer_id"] = reviewer_id
-            from ..storage import ContestadorStore
+            if review_role:
+                state["review_role"] = review_role
             store.set_state("loop_state", state)
         return {"ok": result.get("ok"), "reviewer": result, "loop": engine.get_state()}
 

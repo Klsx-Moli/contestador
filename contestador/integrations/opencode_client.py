@@ -131,7 +131,7 @@ class OpenCodeClient:
                 )
                 resp.raise_for_status()
                 reply_text = ""
-                for _ in range(30):
+                for _ in range(180):
                     await asyncio.sleep(1.0)
                     msg_resp = await client.get(
                         f"{self.settings.opencode_url}/api/session/{session_id}/message"

@@ -55,6 +55,7 @@ class ContestadorLoopEngine:
                     "max_turns": 6,
                     "selected_model": None,
                     "reviewer_id": "flint-40b-free",
+                    "review_role": "general",
                     "last_model": "deepseek-v4.1-flash-free",
                     "last_verdict": "READY",
                     "last_message": "Sistema listo. Ruta GEO AUTO_SAFE y regla de evidencia [x] activas por defecto.",
@@ -73,6 +74,8 @@ class ContestadorLoopEngine:
             state["selected_model"] = catalog.get("default_model")
         if not state.get("reviewer_id"):
             state["reviewer_id"] = "flint-40b-free"
+        if not state.get("review_role"):
+            state["review_role"] = "general"
         return state
 
     def update_preferences(
@@ -85,6 +88,7 @@ class ContestadorLoopEngine:
         authorization_gates: list[str] | None = None,
         model_id: str | None = None,
         reviewer_id: str | None = None,
+        review_role: str | None = None,
     ) -> dict[str, Any]:
         state = self.get_state()
         if workspace_path is not None and workspace_path.strip():
@@ -100,9 +104,13 @@ class ContestadorLoopEngine:
         if model_id is not None and model_id.strip():
             state["selected_model"] = model_id.strip()
         if reviewer_id is not None and reviewer_id.strip():
-            result = self.reviewer.set_reviewer(reviewer_id.strip())
+            result = self.reviewer.set_reviewer(reviewer_id.strip(), review_role)
             if result.get("ok"):
                 state["reviewer_id"] = reviewer_id.strip()
+        if review_role is not None:
+            result = self.reviewer.set_reviewer(state.get("reviewer_id", ""), review_role)
+            if result.get("ok"):
+                state["review_role"] = review_role
         self.store.set_state("loop_state", state)
         return state
 
@@ -188,6 +196,7 @@ class ContestadorLoopEngine:
         wait_for_completion: bool = False,
         model_id: str | None = None,
         reviewer_id: str | None = None,
+        review_role: str | None = None,
     ) -> dict[str, Any]:
         """🚀 Iniciar: arranca una nueva ejecución gobernada del bucle."""
         if self._task and not self._task.done():
@@ -203,6 +212,7 @@ class ContestadorLoopEngine:
             authorization_gates=authorization_gates,
             model_id=model_id,
             reviewer_id=reviewer_id,
+            review_role=review_role,
         )
 
         if checklist_markdown is not None and checklist_markdown.strip():

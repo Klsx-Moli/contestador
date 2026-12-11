@@ -96,8 +96,15 @@ def build_loop_prompt_evidence_section(
             else "Modo sin bloqueo estricto de evidencia."
         ),
     ]
-    for item in items:
+    verified = [item for item in items if item.checked]
+    pending = [item for item in items if not item.checked]
+    shown = verified[:8] + pending[:22]
+    lines.insert(1, f"(Resumen: {len(verified)} verificados, {len(pending)} pendientes, {len(items)} total. Se muestran los próximos ítems.)")
+    for item in shown:
         lines.append(item.to_markdown())
+    omitted = len(items) - len(shown)
+    if omitted > 0:
+        lines.append(f"- ... y {omitted} ítem(s) más. Consulta el estado completo en la aplicación; no los reenvíes todos en el prompt.")
     return "\n".join(lines) + "\n"
 
 
