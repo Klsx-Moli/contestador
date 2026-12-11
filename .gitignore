@@ -26,3 +26,6 @@ tokens
 
 # Node / herramientas opcionales
 node_modules/
+
+server.log
+server.err
