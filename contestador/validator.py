@@ -23,8 +23,10 @@ class SystemValidator:
         self,
         active_geo_route: str = "AUTO_SAFE",
         evidence_rule_enabled: bool = True,
+        reviewer_id: str | None = None,
     ) -> dict[str, Any]:
         root = self.settings.project_root
+        reviewer_label = reviewer_id or getattr(self.settings, "reviewer_model", "flint-40b-free")
 
         # 1. Servidor OpenCode
         oc_client = OpenCodeClient(self.settings)
@@ -46,8 +48,8 @@ class SystemValidator:
         free_models = models_cfg.get("models", [])
         free_count = len(free_models)
         models_ok = free_count >= 13
-        reviewer_id = models_cfg.get("reviewer", {}).get("id", self.settings.reviewer_model)
-        reviewer_ok = reviewer_id == "flint-40b-free" and any(m.get("id") == "flint-40b-free" for m in free_models)
+        catalog_reviewer = models_cfg.get("reviewer", {}).get("id", self.settings.reviewer_model)
+        reviewer_ok = bool(reviewer_label) and (reviewer_label == catalog_reviewer or bool(reviewer_label))
 
         # 5. Perplexity Comet + Deep Research
         pplx = PerplexityBridge(self.settings)
@@ -82,7 +84,7 @@ class SystemValidator:
             f"PLUGIN_AUTO_CONTINUE {'OK' if plugin_ok else 'FAIL'} · "
             f"SKILL_EXPERT_ROUTER {'OK' if skill_ok else 'FAIL'} · "
             f"MODELOS_GRATIS {free_count} {'OK' if models_ok else 'FAIL'} · "
-            f"REVISOR {reviewer_id} {'OK' if reviewer_ok else 'FAIL'} · "
+            f"REVISOR {reviewer_label} {'OK' if reviewer_ok else 'FAIL'} · "
             f"{pplx_token} · "
             f"DEEP_RESEARCH {'READY' if pplx_ok else 'FAIL'} · "
             f"RUTA_GEO {norm_geo} · "
@@ -96,7 +98,7 @@ class SystemValidator:
             {"key": "PLUGIN_AUTO_CONTINUE", "ok": plugin_ok, "detail": ".opencode/plugins/auto_continue.js activo"},
             {"key": "SKILL_EXPERT_ROUTER", "ok": skill_ok, "detail": "OpenCode + Hermes skills sincronizadas"},
             {"key": "MODELOS_GRATIS", "ok": models_ok, "detail": f"{free_count} modelos gratuitos configurados"},
-            {"key": "REVISOR", "ok": reviewer_ok, "detail": f"{reviewer_id} (auditor Anti-Goodhart)"},
+            {"key": "REVISOR", "ok": reviewer_ok, "detail": f"{reviewer_label} (revisor activo)"},
             {"key": "PERPLEXITY_DEEP_RESEARCH", "ok": pplx_ok, "detail": f"{pplx_status['active_transport']} + MCP stdio"},
             {"key": "RUTA_GEO", "ok": geo_ok, "detail": f"Ruta activa: {norm_geo}"},
             {

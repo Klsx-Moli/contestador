@@ -183,7 +183,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "default_geo_route": geo_router.default_route,
             "default_model": free_models.get("default_model"),
             "free_models": free_models.get("models", []),
-            "reviewer": free_models.get("reviewer", {}),
+            "reviewer": {
+                **(free_models.get("reviewer", {}) or {}),
+                "id": loop_state.get("reviewer_id") or (free_models.get("reviewer", {}) or {}).get("id", "flint-40b-free"),
+                "review_role": loop_state.get("review_role", "general"),
+            },
             "reviewers": engine.reviewer.REVIEWERS,
             "review_roles": engine.reviewer.REVIEW_ROLES,
             "perplexity": pplx_bridge.status_summary(),
@@ -253,6 +257,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         report = await validator.validate_all(
             active_geo_route=state.get("geo_route", "AUTO_SAFE"),
             evidence_rule_enabled=bool(state.get("evidence_rule_enabled", True)),
+            reviewer_id=state.get("reviewer_id"),
         )
         store.log_event("SYSTEM_VALIDATED", report["summary_line"], {"result": report["result"]})
         return report
