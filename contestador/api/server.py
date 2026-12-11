@@ -31,6 +31,7 @@ class LoopStartRequest(BaseModel):
     authorization_gates: list[str] = Field(default_factory=list)
     wait_for_completion: bool = False
     model_id: str | None = None
+    reviewer_id: str | None = None
 
 
 class WorkspaceRequest(BaseModel):
@@ -126,6 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "default_model": free_models.get("default_model"),
             "free_models": free_models.get("models", []),
             "reviewer": free_models.get("reviewer", {}),
+            "reviewers": engine.reviewer.REVIEWERS,
             "perplexity": pplx_bridge.status_summary(),
         }
 
@@ -144,6 +146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             authorization_gates=req.authorization_gates,
             wait_for_completion=req.wait_for_completion,
             model_id=req.model_id,
+            reviewer_id=req.reviewer_id,
         )
         return {"ok": True, "loop": state, "turns": store.list_turns(run_id=state.get("run_id") or None, limit=25)}
 
@@ -172,6 +175,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         state = engine.update_preferences(workspace_path=str(resolved))
         store.log_event("WORKSPACE_CHANGED", f"Ruta configurada: {resolved}", {"exists": exists})
         return {"ok": True, "workspace_path": str(resolved), "exists": exists, "loop": state}
+
+    @app.post("/api/reviewer/select")
+    async def api_select_reviewer(req: dict[str, Any]) -> dict[str, Any]:
+        reviewer_id = str(req.get("reviewer_id", "")).strip()
+        result = engine.reviewer.set_reviewer(reviewer_id)
+        if result.get("ok"):
+            state = engine.get_state()
+            state["reviewer_id"] = reviewer_id
+            from ..storage import ContestadorStore
+            store.set_state("loop_state", state)
+        return {"ok": result.get("ok"), "reviewer": result, "loop": engine.get_state()}
 
     @app.post("/api/validate")
     async def api_validate_system() -> dict[str, Any]:

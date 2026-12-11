@@ -198,6 +198,14 @@
       "capability": "api_uibinder_audit",
       "method": "POST",
       "endpoint": "/api/uibinder/audit"
+    },
+    {
+      "component_id": "geo-route-BUILD",
+      "label": "BUILD",
+      "event": "click",
+      "capability": "api_set_geo_route",
+      "method": "POST",
+      "endpoint": "/api/geo/select"
     }
   ]
 }

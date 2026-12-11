@@ -230,6 +230,16 @@ function applyLoopStateToUI(loop, perplexity) {
 
   renderChecklist(loop.checklist || []);
 
+  const verified = (loop.checklist || []).filter((i) => i.checked).length;
+  const total = (loop.checklist || []).length;
+  el('ex-status').textContent = `ESTADO: ${loop.status || 'IDLE'}`;
+  el('ex-run').textContent = `run: ${loop.run_id || '—'}`;
+  el('ex-phase').textContent = `fase: ${loop.active_phase || 'AUDIT'} · ${loop.geo_route || 'PLAN'}`;
+  el('ex-turn').textContent = `turno: ${loop.current_turn || 0}/${loop.max_turns || 6}`;
+  el('ex-model').textContent = `modelo: ${loop.selected_model || loop.last_model || '—'}`;
+  el('ex-evidence').textContent = `evidencia: ${verified}/${total}`;
+  el('ex-last').textContent = loop.last_message || '—';
+
   if (perplexity) {
     el('badge-perplexity').textContent = perplexity.label || 'PERPLEXITY COMET ON';
     el('pplx-mode-badge').textContent = perplexity.api_key_configured
@@ -266,6 +276,20 @@ async function refreshFullState() {
     const preferred = data.loop?.selected_model || data.default_model || 'opencode/subq-savant-1.4-free#max';
     if ([...select.options].some((option) => option.value === preferred)) select.value = preferred;
     select.dataset.loaded = '1';
+  }
+  const reviewerSelect = el('reviewer-select');
+  if (reviewerSelect && !reviewerSelect.dataset.loaded) {
+    reviewerSelect.innerHTML = '';
+    const reviewers = data.reviewers || { 'flint-40b-free': 'Local determinista' };
+    for (const [id, label] of Object.entries(reviewers)) {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = label;
+      reviewerSelect.appendChild(option);
+    }
+    const active = data.loop?.reviewer_id || 'flint-40b-free';
+    if ([...reviewerSelect.options].some((option) => option.value === active)) reviewerSelect.value = active;
+    reviewerSelect.dataset.loaded = '1';
   }
   applyLoopStateToUI(data.loop, data.perplexity);
   renderTurns(data.turns || []);
@@ -333,6 +357,28 @@ function wireControls() {
     el('objective-input').dataset.dirty = '1';
   });
 
+  el('reviewer-select').addEventListener('change', async () => {
+    try {
+      const res = await apiCall('/api/reviewer/select', {
+        method: 'POST',
+        body: JSON.stringify({ reviewer_id: el('reviewer-select').value }),
+      });
+      showToast(res.reviewer?.label || 'Revisor actualizado');
+      setTimeout(refreshFullState, 300);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  el('floating-toolbox').addEventListener('click', () => {
+    const card = document.querySelector('[aria-labelledby="heading-toolbox"]');
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      card.classList.add('flash-card');
+      setTimeout(() => card.classList.remove('flash-card'), 1200);
+    }
+  });
+
   // 1. Iniciar bucle
   el('btn-iniciar').addEventListener('click', async () => {
     try {
@@ -347,6 +393,7 @@ function wireControls() {
           evidence_rule_enabled: el('toggle-evidence-rule').checked,
           authorization_gates: gateVal ? [gateVal] : [],
           model_id: el('model-select').value || null,
+          reviewer_id: el('reviewer-select').value,
         }),
       });
       applyLoopStateToUI(res.loop);

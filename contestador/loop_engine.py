@@ -16,7 +16,7 @@ from .checklist_evidence import (
 from .config import Settings
 from .geo_router import GeoRouter
 from .integrations.opencode_client import OpenCodeClient
-from .reviewer import FlintReviewer
+from .reviewer_router import ReviewerRouter
 from .storage import ContestadorStore
 
 
@@ -28,7 +28,7 @@ class ContestadorLoopEngine:
         self.store = store
         self.geo_router = GeoRouter(settings)
         self.opencode = OpenCodeClient(settings)
-        self.reviewer = FlintReviewer(settings.reviewer_model)
+        self.reviewer = ReviewerRouter(settings, self.opencode)
         self._task: asyncio.Task[None] | None = None
         self._pause_event = asyncio.Event()
         self._pause_event.set()
@@ -54,6 +54,7 @@ class ContestadorLoopEngine:
                     "current_turn": 0,
                     "max_turns": 6,
                     "selected_model": None,
+                    "reviewer_id": "flint-40b-free",
                     "last_model": "deepseek-v4.1-flash-free",
                     "last_verdict": "READY",
                     "last_message": "Sistema listo. Ruta GEO AUTO_SAFE y regla de evidencia [x] activas por defecto.",
@@ -70,6 +71,8 @@ class ContestadorLoopEngine:
         if not state.get("selected_model"):
             catalog = self.settings.load_json_config("free_models.json")
             state["selected_model"] = catalog.get("default_model")
+        if not state.get("reviewer_id"):
+            state["reviewer_id"] = "flint-40b-free"
         return state
 
     def update_preferences(
@@ -81,6 +84,7 @@ class ContestadorLoopEngine:
         objective: str | None = None,
         authorization_gates: list[str] | None = None,
         model_id: str | None = None,
+        reviewer_id: str | None = None,
     ) -> dict[str, Any]:
         state = self.get_state()
         if workspace_path is not None and workspace_path.strip():
@@ -95,6 +99,10 @@ class ContestadorLoopEngine:
             state["authorization_gates"] = list(dict.fromkeys(authorization_gates))
         if model_id is not None and model_id.strip():
             state["selected_model"] = model_id.strip()
+        if reviewer_id is not None and reviewer_id.strip():
+            result = self.reviewer.set_reviewer(reviewer_id.strip())
+            if result.get("ok"):
+                state["reviewer_id"] = reviewer_id.strip()
         self.store.set_state("loop_state", state)
         return state
 
@@ -179,6 +187,7 @@ class ContestadorLoopEngine:
         authorization_gates: list[str] | None = None,
         wait_for_completion: bool = False,
         model_id: str | None = None,
+        reviewer_id: str | None = None,
     ) -> dict[str, Any]:
         """🚀 Iniciar: arranca una nueva ejecución gobernada del bucle."""
         if self._task and not self._task.done():
@@ -193,6 +202,7 @@ class ContestadorLoopEngine:
             objective=objective,
             authorization_gates=authorization_gates,
             model_id=model_id,
+            reviewer_id=reviewer_id,
         )
 
         if checklist_markdown is not None and checklist_markdown.strip():

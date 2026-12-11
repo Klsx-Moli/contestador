@@ -58,11 +58,23 @@
         SERVIDOR_OPENCODE OK · PLUGIN_AUTO_CONTINUE OK · SKILL_EXPERT_ROUTER OK · MODELOS_GRATIS 13 OK · REVISOR flint-40b-free OK · PERPLEXITY COMET ON · DEEP_RESEARCH READY · RUTA_GEO AUTO_SAFE · REGLA_EVIDENCIA ON · RESULT PASS
       </section>
 
+      <button type="button" id="floating-toolbox" class="floating-toolbox" aria-label="Ir a la caja de herramientas">🧰 Herramientas</button>
+
       <!-- Aviso contextual sin diálogos bloqueantes -->
       <div id="status-toast" class="status-toast" hidden>
         <span id="status-toast-text"></span>
         <button type="button" id="status-toast-close" class="btn">Cerrar</button>
       </div>
+
+      <section class="executor-strip" id="executor-strip" aria-live="polite">
+        <span class="pill pill-primary tabular" id="ex-status">ESTADO: IDLE</span>
+        <span class="tabular" id="ex-run">run: —</span>
+        <span id="ex-phase">fase: —</span>
+        <span class="tabular" id="ex-turn">turno: 0/6</span>
+        <span id="ex-model">modelo: —</span>
+        <span class="tabular" id="ex-evidence">evidencia: 0/0</span>
+        <span id="ex-last">—</span>
+      </section>
 
       <main class="workspace-grid">
         <!-- COLUMNA IZQUIERDA: Caja de herramientas + Objetivo + Checklist con Evidencia -->
@@ -144,8 +156,8 @@
                   data-uibinder-id="geo-route-AUTO_SAFE"
                   data-geo="AUTO_SAFE"
                 >
-                  <span class="geo-chip-name">AUTO_SAFE ★</span>
-                  <span class="geo-chip-meta">Por defecto · GREEN</span>
+                  <span class="geo-chip-name">AUTO_SAFE</span>
+                  <span class="geo-chip-meta">Combinado · GREEN</span>
                 </button>
                 <button
                   type="button"
@@ -164,8 +176,18 @@
                   data-uibinder-id="geo-route-PLAN"
                   data-geo="PLAN"
                 >
-                  <span class="geo-chip-name">PLAN</span>
-                  <span class="geo-chip-meta">Reversible · GREEN</span>
+                  <span class="geo-chip-name">PLAN ★</span>
+                  <span class="geo-chip-meta">Por defecto · AUDIT + PLAN</span>
+                </button>
+                <button
+                  type="button"
+                  class="geo-chip"
+                  id="geo-route-BUILD"
+                  data-uibinder-id="geo-route-BUILD"
+                  data-geo="BUILD"
+                >
+                  <span class="geo-chip-name">BUILD ★</span>
+                  <span class="geo-chip-meta">Código + VALIDATE · YELLOW</span>
                 </button>
                 <button
                   type="button"
@@ -268,6 +290,14 @@
                 <option value="">Automático según ruta GEO</option>
               </select>
               <p class="hint">Los modelos gratuitos de OpenRouter se configuran con esfuerzo máximo (<code>#max</code>).</p>
+            </div>
+
+            <div class="field-group">
+              <label class="section-label" for="reviewer-select">Revisor</label>
+              <select id="reviewer-select" class="select">
+                <option value="flint-40b-free">Local determinista (Anti-Goodhart)</option>
+              </select>
+              <p class="hint">Puedes revisar con OpenCode free, Command Code GOAT, Perplexity Comet o ChatGPT.</p>
             </div>
 
             <div class="field-group">

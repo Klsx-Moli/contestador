@@ -1,5 +1,5 @@
 {
-  "default_route": "AUTO_SAFE",
+  "default_route": "PLAN",
   "allow_none_override": true,
   "routes": {
     "AUTO_SAFE": {
@@ -7,7 +7,12 @@
       "label": "AUTO_SAFE",
       "title": "Ruta GEO Adaptativa (Activa por defecto)",
       "risk": "GREEN",
-      "pipeline": ["AUDIT", "PLAN", "CODE", "VALIDATE"],
+      "pipeline": [
+        "AUDIT",
+        "PLAN",
+        "CODE",
+        "VALIDATE"
+      ],
       "requires_gate": false,
       "auto_authorize_workspace_code": true,
       "description": "Clasifica el objetivo automáticamente: ejecuta inspección AUDIT, traza PLAN reversible, aplica cambios acotados al workspace y exige VALIDATE + UI Binder antes de cerrar [x]. Si detecta peligro de sistema, escala a RED_REVIEW.",
@@ -19,7 +24,9 @@
       "label": "AUDIT",
       "title": "Inspección Read-Only con Evidencia",
       "risk": "GREEN",
-      "pipeline": ["AUDIT"],
+      "pipeline": [
+        "AUDIT"
+      ],
       "requires_gate": false,
       "read_only": true,
       "description": "Inspecciona el estado real sin modificar archivos. Distingue hechos (archivo:línea), inferencias, incertidumbres y recomendaciones.",
@@ -31,7 +38,10 @@
       "label": "PLAN",
       "title": "Diseño Reversible con Backup y Rollback",
       "risk": "GREEN",
-      "pipeline": ["AUDIT", "PLAN"],
+      "pipeline": [
+        "AUDIT",
+        "PLAN"
+      ],
       "requires_gate": false,
       "read_only": true,
       "description": "Diseña el cambio mínimo efectivo sin ejecutarlo, definiendo checklist verificable, estrategia de backup y comandos exactos de rollback.",
@@ -43,7 +53,10 @@
       "label": "CODE",
       "title": "Implementación Acotada en Worktree",
       "risk": "YELLOW",
-      "pipeline": ["CODE", "VALIDATE"],
+      "pipeline": [
+        "CODE",
+        "VALIDATE"
+      ],
       "requires_gate": true,
       "gate_token": "AUTHORIZE_GEO_CODE_WORKTREE_PHASE",
       "read_only": false,
@@ -56,7 +69,9 @@
       "label": "VALIDATE",
       "title": "Verificación Empírica y Anti-Goodhart",
       "risk": "GREEN",
-      "pipeline": ["VALIDATE"],
+      "pipeline": [
+        "VALIDATE"
+      ],
       "requires_gate": true,
       "gate_token": "AUTHORIZE_GEO_VALIDATION_EXECUTION",
       "read_only": true,
@@ -69,7 +84,11 @@
       "label": "DIVERGE",
       "title": "Exploración No Lineal + Crítica Rigurosa",
       "risk": "YELLOW",
-      "pipeline": ["DIVERGE", "RED_REVIEW", "VALIDATE"],
+      "pipeline": [
+        "DIVERGE",
+        "RED_REVIEW",
+        "VALIDATE"
+      ],
       "requires_gate": false,
       "read_only": true,
       "description": "Genera 3 arquitecturas o soluciones ortogonales de alta originalidad apoyadas en Perplexity Deep Research, seguidas de filtro crítico antes de aceptar ninguna.",
@@ -81,13 +100,31 @@
       "label": "RED_REVIEW",
       "title": "Auditoría de Alto Riesgo y Fronteras de Seguridad",
       "risk": "RED",
-      "pipeline": ["RED_REVIEW"],
+      "pipeline": [
+        "RED_REVIEW"
+      ],
       "requires_gate": true,
       "gate_token": "AUTHORIZE_GEO_GRAPHICS_STACK_PHASE",
       "read_only": true,
       "description": "Bloquea mutaciones automáticas. Evalúa operaciones sensibles (sistema, arranque, drivers, paquetes, credenciales) con matriz RISK / COMPATIBILITY / ROLLBACK.",
       "recommended_model": "nemotron-ultra-free",
       "perplexity_mode": "deep_research_xhigh"
+    },
+    "BUILD": {
+      "id": "BUILD",
+      "label": "BUILD",
+      "title": "Construcción y validación gobernada",
+      "risk": "YELLOW",
+      "pipeline": [
+        "CODE",
+        "VALIDATE"
+      ],
+      "requires_gate": false,
+      "auto_authorize_workspace_code": true,
+      "read_only": false,
+      "description": "Materializa el plan con cambios acotados al workspace y exige VALIDATE + UI Binder antes de cerrar cada item [x].",
+      "recommended_model": "deepseek-v4.1-flash-free",
+      "perplexity_mode": "auto_on_uncertainty"
     }
   }
 }
