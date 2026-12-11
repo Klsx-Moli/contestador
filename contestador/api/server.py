@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ..checklist_evidence import parse_checklist_markdown
+from ..model_catalog import build_catalog
 from ..config import Settings
 from ..geo_router import GeoRouter
 from ..integrations.launchers import prepare_external_launch
@@ -111,6 +112,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/opencode-shim/global/health")
     async def api_opencode_shim_health() -> dict[str, Any]:
         return {"healthy": True, "version": "1.1.0-contestador-shim"}
+
+    @app.get("/api/models/tree")
+    async def api_models_tree() -> dict[str, Any]:
+        return {"ok": True, **build_catalog(cfg.project_root)}
 
     @app.get("/api/state")
     async def api_get_state() -> dict[str, Any]:

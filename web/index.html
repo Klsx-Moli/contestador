@@ -70,9 +70,13 @@
       <textarea id="goal" placeholder="Ejemplo: Arregla todos los tests del proyecto y deja el CI en verde"></textarea>
       <p class="hint">Escribe frases normales. No hace falta dar instrucciones paso a paso: el agente decide los pasos.</p>
 
-      <label for="model" style="margin-top:12px">Modelo (gratis por defecto)</label>
-      <select id="model"><option value="">Detectando modelos gratuitos…</option></select>
-      <p class="hint" id="model-hint">SubQ Savant aparece con <code>#max</code>. Los free de OpenRouter y GOAT también.</p>
+      <label style="margin-top:12px">Modelo / plataforma</label>
+      <div class="model-picker" id="model-picker">
+        <button type="button" id="model-trigger">Cargando proveedores…</button>
+        <input type="hidden" id="model-id" value="">
+        <div class="model-menu" id="model-menu"></div>
+      </div>
+      <p class="hint" id="model-hint">Pasa el cursor por un proveedor → modelo → esfuerzo. Por defecto se elige <code>max</code>.</p>
 
       <label for="reviewer-model" style="margin-top:12px">Revisor</label>
       <select id="reviewer-model"><option value="flint-40b-free">Local determinista</option></select>

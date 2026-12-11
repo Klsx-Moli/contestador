@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id)
 
 const statusEl = $("status")
 const goalInput = $("goal")
-const modelSelect = $("model")
+const modelIdInput = $("model-id")
 const reviewerSelect = $("reviewer-model")
 const logEl = $("log")
 const errorEl = $("error")
@@ -76,8 +76,9 @@ function renderState(data) {
   $("review-report").textContent = lastReview ? `Última revisión: ${lastReview.summary?.slice(0, 180) || ""}` : "Última revisión: ninguna"
 
   if (loop.workspace_path && document.activeElement !== $("workspace")) $("workspace").value = loop.workspace_path
-  if (loop.selected_model && modelSelect.value !== loop.selected_model) {
-    if ([...modelSelect.options].some((o) => o.value === loop.selected_model)) modelSelect.value = loop.selected_model
+  if (loop.selected_model && modelIdInput.value !== loop.selected_model) {
+    modelIdInput.value = loop.selected_model
+    $("model-trigger").textContent = `MODELO: ${loop.selected_model}`
   }
   if (loop.reviewer_id && [...reviewerSelect.options].some((o) => o.value === loop.reviewer_id)) reviewerSelect.value = loop.reviewer_id
   if (loop.geo_route) {
@@ -111,20 +112,95 @@ function renderNewActivity(data) {
   firstLoad = false
 }
 
+function chooseModel(value, label) {
+  modelIdInput.value = value
+  $("model-trigger").textContent = `MODELO: ${label}`
+  $("model-picker").classList.remove("open")
+}
+
+async function loadCatalog() {
+  try {
+    const data = await api("/api/models/tree")
+    let menu = $("model-menu")
+    menu.innerHTML = ""
+    const order = ["max", "xhigh", "high", "medium", "low", "minimal"]
+    const addModels = (models, groupLabel) => {
+      if (groupLabel) {
+        const header = document.createElement("div")
+        header.className = "model-tag"
+        header.style.padding = "6px 10px"
+        header.textContent = `[${groupLabel}]`
+        menu.appendChild(header)
+      }
+      for (const model of models || []) {
+        const item = document.createElement("div")
+        item.className = "model-item"
+        const label = document.createElement("button")
+        label.className = "model-label"
+        label.innerHTML = `<span>${model.name}</span><span class="model-tag">${model.tag || ""}</span>`
+        item.appendChild(label)
+        const efforts = [...(model.efforts || [])].sort((a, b) => order.indexOf(a) - order.indexOf(b))
+        if (efforts.length) {
+          const sub = document.createElement("div")
+          sub.className = "effort-sub"
+          for (const effort of efforts) {
+            const option = document.createElement("button")
+            option.textContent = effort
+            option.addEventListener("click", (event) => {
+              event.stopPropagation()
+              const base = model.id.split("#")[0]
+              chooseModel(`${base}#${effort}`, `${model.name} #${effort}`)
+            })
+            sub.appendChild(option)
+          }
+          item.appendChild(sub)
+        } else {
+          label.addEventListener("click", () => chooseModel(model.id, model.name))
+        }
+        menu.appendChild(item)
+      }
+    }
+
+    for (const provider of data.providers || []) {
+      const block = document.createElement("div")
+      block.className = "model-provider"
+      const heading = document.createElement("button")
+      heading.className = "model-label"
+      heading.textContent = `▸ ${provider.label}`
+      block.appendChild(heading)
+
+      // El submenú se cuelga del bloque; addModels escribe temporalmente en un array.
+      const sub = document.createElement("div")
+      sub.className = "model-sub"
+      const target = menu
+      menu = sub
+      if (provider.kind === "research") {
+        addModels(provider.groups?.chat || [], "CHAT")
+        addModels(provider.groups?.deep_research || [], "DEEP RESEARCH")
+      } else {
+        addModels(provider.models || [], "")
+      }
+      menu = target
+      block.appendChild(sub)
+      menu.appendChild(block)
+    }
+    if (!modelIdInput.value && data.default) chooseModel(data.default, data.default)
+  } catch (e) {
+    $("model-hint").textContent = `Catálogo no disponible: ${e.message}`
+  }
+}
+
+$("model-trigger").addEventListener("click", (event) => {
+  event.stopPropagation()
+  $("model-picker").classList.toggle("open")
+})
+
 async function loadState() {
   try {
     const data = await api("/api/state")
-    if (!modelSelect.dataset.loaded) {
-      modelSelect.innerHTML = '<option value="">Automático según ruta GEO</option>'
-      for (const model of data.free_models || []) {
-        const option = document.createElement("option")
-        option.value = modelRef(model)
-        option.textContent = `${model.name} · ${model.provider}${model.id.includes("subq") ? " · #max" : ""}`
-        modelSelect.appendChild(option)
-      }
-      const preferred = data.loop?.selected_model || data.default_model || "opencode/subq-savant-1.4-free#max"
-      if ([...modelSelect.options].some((o) => o.value === preferred)) modelSelect.value = preferred
-      modelSelect.dataset.loaded = "1"
+    if (!modelIdInput.value && data.default_model) {
+      modelIdInput.value = data.default_model
+      $("model-trigger").textContent = `MODELO: ${data.default_model}`
     }
     if (!reviewerSelect.dataset.loaded) {
       reviewerSelect.innerHTML = ""
@@ -153,7 +229,7 @@ async function start() {
     return
   }
   const prefix = $("expert-router").checked ? "Aplica el protocolo expert-technique-router (U01–U24).\n\n" : ""
-  let modelId = modelSelect.value || null
+  let modelId = modelIdInput.value || null
   if (modelId && !$("reasoning").checked) modelId = modelId.replace(/#max$/, "")
   try {
     const result = await post("/api/loop/start", {
@@ -339,5 +415,6 @@ $("btn-uibinder-audit").addEventListener("click", async () => {
   } catch (e) { $("extra-result").textContent = e.message }
 })
 
+loadCatalog()
 loadState()
 setInterval(loadState, 2000)
