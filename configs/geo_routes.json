@@ -1,5 +1,5 @@
 {
-  "default_route": "PLAN",
+  "default_route": "AUTO_SAFE",
   "allow_none_override": true,
   "routes": {
     "AUTO_SAFE": {

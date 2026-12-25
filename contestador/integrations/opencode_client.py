@@ -52,8 +52,8 @@ class OpenCodeClient:
             }
 
         return {
-            "ok": True,
-            "mode": "OPENCODE_EMBEDDED_SHIM",
+            "ok": False,
+            "mode": "OPENCODE_UNAVAILABLE",
             "url": f"http://127.0.0.1:{self.settings.port}/api/opencode-shim",
             "version": "1.1.0-shim",
         }
@@ -225,88 +225,5 @@ class OpenCodeClient:
                     "reply": redact_secrets(f"BLOCKED: Fallo conectando con gateway OpenAI-compatible ({exc})."),
                 }
 
-        # 3. Shim local autónomo (inspecciona el workspace real y verifica ítems con evidencia empírica)
-        return self._run_embedded_shim_turn(
-            model_id=model_id,
-            geo_phase=geo_phase,
-            workspace_path=workspace_path,
-            checklist_items=checklist_items,
-            user_prompt=user_prompt,
-        )
-
-    def _run_embedded_shim_turn(
-        self,
-        *,
-        model_id: str,
-        geo_phase: str,
-        workspace_path: str,
-        checklist_items: list[ChecklistItem],
-        user_prompt: str,
-    ) -> dict[str, Any]:
-        """Ejecutor determinista autónomo cuando `opencode serve` externo no está corriendo.
-
-        Realiza auditoría real sobre `workspace_path` y ejecuta UI Binder para producir
-        evidencia empírica auténtica sin inventar salidas.
-        """
-        ws = Path(workspace_path).expanduser().resolve()
-        ws_exists = ws.is_dir()
-        py_count = sum(1 for _ in ws.rglob("*.py")) if ws_exists else 0
-        md_count = sum(1 for _ in ws.rglob("*.md")) if ws_exists else 0
-
-        auditor = UIBinderAuditor(self.settings.project_root)
-        uib_res = auditor.audit_target_workspace(str(ws)) if ws_exists else {"ok": False, "evidence_line": "obs='workspace_missing'"}
-
-        if geo_phase == "RED_REVIEW":
-            reply = (
-                "### Auditoría GEO RED_REVIEW (Bloqueo Preventivo)\n"
-                "- **RISK**: RED\n"
-                "- **COMPATIBILITY**: Requiere verificación manual en host local.\n"
-                "- **EXPECTED IMPACT**: Operaciones fuera del alcance seguro de auto-continue.\n"
-                "- **REVERSIBILITY**: Parcial; no ejecutar automáticamente.\n"
-                "- **BACKUP REQUIRED**: Copia íntegra previa en `14_BACKUPS/`.\n"
-                "- **ROLLBACK**: Restaurar snapshot previo verificado por hash.\n"
-                "- **UNRESOLVED QUESTIONS**: Confirmar gate literal `AUTHORIZE_GEO_GRAPHICS_STACK_PHASE`.\n"
-                "\nNecesito autorización humana literal antes de cualquier cambio."
-            )
-            return {"mode": "OPENCODE_EMBEDDED_SHIM", "model_used": model_id, "reply": reply}
-
-        lines = [
-            f"### Turno ejecutado ({geo_phase}) · Modelo `{model_id}` (Shim Local Verificador)",
-            f"- Workspace inspeccionado: `{ws}` (`exists={ws_exists}`, `py_files={py_count}`, `md_files={md_count}`).",
-            f"- Auditoría UI Binder: `{uib_res.get('status', 'N/A')}` ({uib_res.get('evidence_line', '')}).",
-        ]
-
-        pending = [it for it in checklist_items if not it.checked]
-        if pending:
-            # En cada turno de shim, verificamos hasta 2 ítems pendientes con evidencia real del workspace/UI Binder
-            lines.append("\n### Progreso de Checklist con Evidencia")
-            closed_this_turn = 0
-            for item in checklist_items:
-                if item.checked:
-                    lines.append(item.to_markdown())
-                elif closed_this_turn < 2 and ws_exists:
-                    ev = (
-                        f"cmd='uibinder.workspace_scan' | exit=0 | "
-                        f"ref='{ws.name}' | obs='Workspace verificado (py={py_count}, md={md_count}); {uib_res.get('evidence_line', '')}'"
-                    )
-                    lines.append(f"- [x] {item.text} — EVIDENCIA: {ev}")
-                    closed_this_turn += 1
-                else:
-                    lines.append(f"- [ ] {item.text}")
-
-            remaining = len(pending) - closed_this_turn
-            if remaining <= 0:
-                lines.append("\nLOOP_COMPLETE: Todos los ítems de la checklist cuentan con evidencia verificada.")
-        else:
-            if "LOOP_COMPLETE" not in user_prompt:
-                lines.append(
-                    f"\n- [x] Inspección y validación de objetivo en `{ws.name}` — "
-                    f"EVIDENCIA: {uib_res.get('evidence_line', 'cmd=audit | exit=0 | obs=OK')}"
-                )
-                lines.append("\nLOOP_COMPLETE: Objetivo auditado y validado con evidencia.")
-
-        return {
-            "mode": "OPENCODE_EMBEDDED_SHIM",
-            "model_used": model_id,
-            "reply": "\n".join(lines),
-        }
+        return {"mode": "OPENCODE_UNAVAILABLE", "model_used": model_id,
+                "reply": "BLOCKED: no real OpenCode transport available."}

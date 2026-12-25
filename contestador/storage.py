@@ -3,13 +3,52 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 import sqlite3
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
-from .config import redact_secrets
+from .config import redact_secrets, safe_json
+
+
+class CorruptStateError(ValueError):
+    """Existing persisted state cannot be decoded; never overwrite it."""
+
+
+def _decode_state(key: str, raw: str) -> Any:
+    def reject_constant(value):
+        raise ValueError("Non-finite persisted number")
+    def finite_float(value):
+        out = float(value)
+        if not math.isfinite(out):
+            raise ValueError("Non-finite persisted number")
+        return out
+    def unique_keys(pairs):
+        result = {}
+        for name, value in pairs:
+            if name in result:
+                raise ValueError("Duplicate persisted key")
+            result[name] = value
+        return result
+    try:
+        value = json.loads(raw, parse_constant=reject_constant, parse_float=finite_float,
+                           object_pairs_hook=unique_keys)
+        if key == "loop_state" and (not isinstance(value, dict) or
+                value.get("status") not in {"IDLE", "RUNNING", "PAUSED", "STOPPED", "COMPLETED", "AWAITING_GATE"}):
+            raise ValueError("Invalid loop state shape")
+        return value
+    except (ValueError, TypeError) as exc:
+        raise CorruptStateError(f"Persisted state {key} cannot be decoded or validated") from exc
+
+
+def _corrupt_loop_state():
+    return {"status": "RECOVERY_REQUIRED", "last_verdict": "STATE_CORRUPT",
+            "last_message": "Persisted state is corrupt; preserve database and reconcile offline before any new run.",
+            "reported_cost_total_usd": None, "paid_budget_usd": None,
+            "run_id": None, "current_turn": 0, "checklist": [], "authorization_gates": []}
 
 
 class ContestadorStore:
@@ -19,8 +58,41 @@ class ContestadorStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self._run_file = None
         self._init_schema()
-        self._recover_orphaned_running_state()
+        if self.acquire_run():
+            try:
+                self._recover_orphaned_running_state()
+            finally:
+                self.release_run()
+
+    def acquire_run(self) -> bool:
+        if self._run_file is not None:
+            return False
+        handle = open(str(self.db_path) + ".run.lock", "a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                handle.seek(0)
+                if not handle.read(1):
+                    handle.write(b"0")
+                    handle.flush()
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            return False
+        self._run_file = handle
+        return True
+
+    def release_run(self) -> None:
+        if self._run_file is not None:
+            self._run_file.close()
+            self._run_file = None
+
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), timeout=15.0, check_same_thread=False)
@@ -51,6 +123,17 @@ class ContestadorStore:
                     auto_continue_sent INTEGER NOT NULL DEFAULT 0,
                     stop_reason TEXT NOT NULL DEFAULT '',
                     created_at REAL NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS transport_receipts (
+                    run_id TEXT NOT NULL,
+                    turn_number INTEGER NOT NULL,
+                    model_used TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    cost REAL NOT NULL,
+                    mode TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    PRIMARY KEY (run_id, turn_number)
                 );
 
                 CREATE TABLE IF NOT EXISTS reviews (
@@ -94,6 +177,8 @@ class ContestadorStore:
         state = self.get_state("loop_state")
         if state and state.get("status") == "RUNNING":
             state["status"] = "PAUSED"
+            if state.get("inflight_turn") or not state.get("acceptance_checks"):
+                state["last_verdict"] = "RECOVERY_REQUIRED"
             state["last_message"] = "Recuperado tras reinicio: el bucle en ejecución pasó a PAUSED de forma segura."
             self.set_state("loop_state", state)
             self.log_event("STARTUP_RECOVERY", "Bucle RUNNING huérfano transicionado a PAUSED.", {"run_id": state.get("run_id")})
@@ -102,16 +187,29 @@ class ContestadorStore:
         with self._lock, self._connect() as conn:
             row = conn.execute("SELECT value_json FROM kv_state WHERE key = ?", (key,)).fetchone()
             if not row:
+                if key == "loop_state" and (conn.execute("SELECT 1 FROM loop_turns LIMIT 1").fetchone()
+                        or conn.execute("SELECT 1 FROM transport_receipts LIMIT 1").fetchone()):
+                    return _corrupt_loop_state()
                 return default
             try:
-                return json.loads(row["value_json"])
-            except json.JSONDecodeError:
-                return default
+                return _decode_state(key, row["value_json"])
+            except CorruptStateError:
+                if key == "loop_state":
+                    return _corrupt_loop_state()
+                raise
 
     def set_state(self, key: str, value: Any) -> None:
-        serialized = redact_secrets(json.dumps(value, ensure_ascii=False))
+        serialized = safe_json(value)
+        _decode_state(key, serialized)
         now = time.time()
         with self._lock, self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            previous = conn.execute("SELECT value_json FROM kv_state WHERE key = ?", (key,)).fetchone()
+            if previous:
+                _decode_state(key, previous["value_json"])
+            elif key == "loop_state" and (conn.execute("SELECT 1 FROM loop_turns LIMIT 1").fetchone()
+                    or conn.execute("SELECT 1 FROM transport_receipts LIMIT 1").fetchone()):
+                raise CorruptStateError("Missing state with existing execution history")
             conn.execute(
                 """
                 INSERT INTO kv_state (key, value_json, updated_at)
@@ -120,6 +218,34 @@ class ContestadorStore:
                 """,
                 (key, serialized, now),
             )
+
+    def record_transport_receipt(self, run_id: str, turn: int, result: dict[str, Any]) -> None:
+        """Append a confirmed transport receipt before processing or updating loop state."""
+        cost = result.get("cost")
+        if type(cost) not in (int, float) or not math.isfinite(cost) or not 0 <= cost <= 1e6:
+            raise ValueError("Invalid transport cost")
+        receipt = (run_id, turn, redact_secrets(result["model_used"]),
+                   redact_secrets(result["session_id"]), cost, redact_secrets(result["mode"]))
+        with self._lock, self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            existing = conn.execute(
+                "SELECT run_id, turn_number, model_used, session_id, cost, mode FROM transport_receipts WHERE run_id=? AND turn_number=?",
+                (run_id, turn)).fetchone()
+            if existing:
+                if tuple(existing) != receipt:
+                    raise CorruptStateError("Conflicting transport receipt")
+                return
+            conn.execute("INSERT INTO transport_receipts VALUES (?, ?, ?, ?, ?, ?, ?)",
+                         (*receipt, time.time()))
+
+    def list_transport_receipts(self, run_id: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            if run_id:
+                rows = conn.execute("SELECT * FROM transport_receipts WHERE run_id=? ORDER BY turn_number DESC LIMIT ?",
+                                    (run_id, limit)).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM transport_receipts ORDER BY created_at DESC LIMIT ?",(limit,)).fetchall()
+            return [dict(row) for row in reversed(rows)]
 
     def add_turn(
         self,
@@ -203,7 +329,7 @@ class ContestadorStore:
                     pending_count,
                     rejected_count,
                     redact_secrets(summary),
-                    redact_secrets(json.dumps(details, ensure_ascii=False)),
+                    safe_json(details),
                     now,
                 ),
             )
@@ -216,9 +342,10 @@ class ContestadorStore:
             for r in rows:
                 d = dict(r)
                 try:
-                    d["details"] = json.loads(d.pop("details_json", "{}"))
-                except json.JSONDecodeError:
-                    d["details"] = {}
+                    d["details"] = _decode_state("details", d.pop("details_json", "{}"))
+                except CorruptStateError:
+                    d["details"] = None
+                    d["details_status"] = "CORRUPT"
                 result.append(d)
             return result
 
@@ -247,7 +374,7 @@ class ContestadorStore:
                     status,
                     model_used,
                     redact_secrets(output_text),
-                    redact_secrets(json.dumps(citations, ensure_ascii=False)),
+                    safe_json(citations),
                     now,
                 ),
             )
@@ -260,9 +387,10 @@ class ContestadorStore:
             for r in rows:
                 d = dict(r)
                 try:
-                    d["citations"] = json.loads(d.pop("citations_json", "[]"))
-                except json.JSONDecodeError:
-                    d["citations"] = []
+                    d["citations"] = _decode_state("citations", d.pop("citations_json", "[]"))
+                except CorruptStateError:
+                    d["citations"] = None
+                    d["citations_status"] = "CORRUPT"
                 out.append(d)
             return out
 
@@ -274,7 +402,7 @@ class ContestadorStore:
                 (
                     event_type,
                     redact_secrets(message),
-                    redact_secrets(json.dumps(payload or {}, ensure_ascii=False)),
+                    safe_json(payload or {}),
                     now,
                 ),
             )
@@ -286,8 +414,9 @@ class ContestadorStore:
             for r in rows:
                 d = dict(r)
                 try:
-                    d["payload"] = json.loads(d.pop("payload_json", "{}"))
-                except json.JSONDecodeError:
-                    d["payload"] = {}
+                    d["payload"] = _decode_state("payload", d.pop("payload_json", "{}"))
+                except CorruptStateError:
+                    d["payload"] = None
+                    d["payload_status"] = "CORRUPT"
                 out.append(d)
             return out

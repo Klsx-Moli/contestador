@@ -206,6 +206,14 @@
       "capability": "api_set_geo_route",
       "method": "POST",
       "endpoint": "/api/geo/select"
+    },
+    {
+      "component_id": "reconcile-run",
+      "label": "Confirmar recuperación",
+      "event": "click",
+      "capability": "api_reconcile",
+      "method": "POST",
+      "endpoint": "/api/loop/reconcile"
     }
   ]
 }

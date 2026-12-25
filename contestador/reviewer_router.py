@@ -123,7 +123,7 @@ class ReviewerRouter:
                 if lines and lines[0].strip() == token:
                     return "\n".join(lines[1:]).strip()
             time.sleep(0.5)
-        return "APROBAR: sin hallazgos externos (revisor no devolvió salida)."
+        return "BLOQUEAR: external reviewer returned no evidence."
 
     async def _model_review(self, prompt: str) -> str:
         model_ref = self.MODEL_REVIEWERS.get(self.reviewer_id, self.reviewer_id)

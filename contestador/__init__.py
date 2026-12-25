@@ -2,4 +2,4 @@
 regla estricta de evidencia [x], UI Binder e integración Perplexity + Deep Research.
 """
 
-__version__ = "1.1.0"
+__version__ = "1.2.0rc3"

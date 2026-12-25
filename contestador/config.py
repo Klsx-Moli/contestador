@@ -15,7 +15,7 @@ _SECRET_PATTERNS = [
     re.compile(r"(pplx-[A-Za-z0-9_\-]{8,})"),
     re.compile(r"(sk-[A-Za-z0-9_\-]{10,})"),
     re.compile(r"(Bearer\s+[A-Za-z0-9._\-]{10,})", re.IGNORECASE),
-    re.compile(r"((?:API_KEY|PASSWORD|SECRET|TOKEN)\s*=\s*)([^\s\"']+)", re.IGNORECASE),
+    re.compile(r"""(\b(?:[A-Za-z0-9_]*_)?(?:API_KEY|PASSWORD|SECRET|TOKEN)\s*=\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"']+)""", re.IGNORECASE),
 ]
 
 
@@ -29,6 +29,26 @@ def redact_secrets(text: str | None) -> str:
     cleaned = _SECRET_PATTERNS[2].sub("Bearer [REDACTED]", cleaned)
     cleaned = _SECRET_PATTERNS[3].sub(r"\1[REDACTED]", cleaned)
     return cleaned
+
+
+_SECRET_FIELD = re.compile(r"^(?:[A-Za-z0-9_]*_)?(?:api_key|password|secret|token|access_token|refresh_token|authorization)$", re.IGNORECASE)
+
+
+def redact_structure(value: Any) -> Any:
+    """Sanitize values before JSON encoding; never modify serialization syntax."""
+    if isinstance(value, dict):
+        return {key: ("[REDACTED]" if isinstance(key, str) and _SECRET_FIELD.fullmatch(key)
+                      and item is not None else redact_structure(item))
+                for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_structure(item) for item in value]
+    if isinstance(value, str):
+        return redact_secrets(value)
+    return value
+
+
+def safe_json(value: Any) -> str:
+    return json.dumps(redact_structure(value), ensure_ascii=False, allow_nan=False)
 
 
 def _load_dotenv_if_present(dotenv_path: Path) -> None:
@@ -48,7 +68,7 @@ def _load_dotenv_if_present(dotenv_path: Path) -> None:
 @dataclass
 class Settings:
     project_root: Path = field(default_factory=lambda: PACKAGE_ROOT)
-    host: str = "0.0.0.0"
+    host: str = "127.0.0.1"
     port: int = 8000
     workspace_path: str = field(default_factory=lambda: str(PACKAGE_ROOT))
     opencode_url: str = "http://127.0.0.1:4096"
@@ -74,7 +94,7 @@ class Settings:
         runtime_dir.mkdir(parents=True, exist_ok=True)
         return cls(
             project_root=root,
-            host=os.environ.get("CONTESTADOR_HOST", "0.0.0.0"),
+            host=os.environ.get("CONTESTADOR_HOST", "127.0.0.1"),
             port=int(os.environ.get("CONTESTADOR_PORT", "8000")),
             workspace_path=ws_path,
             opencode_url=os.environ.get("OPENCODE_URL", "http://127.0.0.1:4096").rstrip("/"),

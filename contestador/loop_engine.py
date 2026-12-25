@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import time
 import uuid
+from pathlib import Path
+from .autonomous import RealOpenCode, freeze_checks, verify_checks, prepare_workspace, progress_signature, COMMANDCODE_MODEL, valid_paid_budget, valid_receipt_cost
 from typing import Any
 
 from .checklist_evidence import (
@@ -18,7 +20,7 @@ from .config import Settings
 from .geo_router import GeoRouter
 from .integrations.opencode_client import OpenCodeClient
 from .reviewer_router import ReviewerRouter
-from .storage import ContestadorStore
+from .storage import ContestadorStore, CorruptStateError
 
 
 class ContestadorLoopEngine:
@@ -29,6 +31,8 @@ class ContestadorLoopEngine:
         self.store = store
         self.geo_router = GeoRouter(settings)
         self.opencode = OpenCodeClient(settings)
+        self.executor = RealOpenCode(settings)
+        self._start_lock = asyncio.Lock()
         self.reviewer = ReviewerRouter(settings, self.opencode)
         self._task: asyncio.Task[None] | None = None
         self._pause_event = asyncio.Event()
@@ -56,8 +60,10 @@ class ContestadorLoopEngine:
                     "research_context": "",
                     "current_turn": 0,
                     "max_turns": 6,
+                    "paid_budget_usd": None,
+                    "reported_cost_total_usd": 0.0,
                     "selected_model": None,
-                    "reviewer_id": "flint-40b-free",
+                    "reviewer_id": "independent-checks",
                     "review_role": "general",
                     "last_model": "deepseek-v4.1-flash-free",
                     "last_verdict": "READY",
@@ -66,6 +72,9 @@ class ContestadorLoopEngine:
             )
 
         persisted = self.get_state()
+        if persisted.get("status")=="COMPLETED" and not persisted.get("acceptance_checks"):
+            persisted.update(status="PAUSED",last_verdict="LEGACY_UNVERIFIED",last_message="Previous completion had no independent acceptance contract.")
+            self.store.set_state("loop_state",persisted)
         self.reviewer.set_reviewer(
             persisted.get("reviewer_id") or "flint-40b-free",
             persisted.get("review_role") or "general",
@@ -73,6 +82,8 @@ class ContestadorLoopEngine:
 
     def get_state(self) -> dict[str, Any]:
         state = self.store.get_state("loop_state") or {}
+        if state.get("last_verdict") == "STATE_CORRUPT":
+            return state
         # Asegurar ruta GEO por defecto si viniera vacía de versiones previas
         if not state.get("geo_route"):
             state["geo_route"] = self.geo_router.default_route
@@ -81,8 +92,10 @@ class ContestadorLoopEngine:
         if not state.get("selected_model"):
             catalog = self.settings.load_json_config("free_models.json")
             state["selected_model"] = catalog.get("default_model")
+        state.setdefault("paid_budget_usd", None)
+        state.setdefault("reported_cost_total_usd", None if state.get("run_model") == COMMANDCODE_MODEL else 0.0)
         if not state.get("reviewer_id"):
-            state["reviewer_id"] = "flint-40b-free"
+            state["reviewer_id"] = "independent-checks"
         if not state.get("review_role"):
             state["review_role"] = "general"
         return state
@@ -98,8 +111,15 @@ class ContestadorLoopEngine:
         model_id: str | None = None,
         reviewer_id: str | None = None,
         review_role: str | None = None,
+        for_new_run: bool = False,
     ) -> dict[str, Any]:
         state = self.get_state()
+        if state.get("last_verdict") == "STATE_CORRUPT":
+            return state
+        resumable = state.get('status') == 'PAUSED' and state.get('last_verdict') not in {
+            'MAX_TURNS_REACHED','NO_PROGRESS','ACCEPTANCE_REVIEW_REQUIRED','COST_LIMIT_REACHED','LEGACY_UNVERIFIED','PREFLIGHT_BLOCKED','RECOVERY_REQUIRED'}
+        if not for_new_run and (state.get('status') == 'RUNNING' or resumable or self._task and not self._task.done()):
+            return state  # Active/run-recoverable identity is immutable.
         if workspace_path is not None and workspace_path.strip():
             state["workspace_path"] = workspace_path.strip()
         if geo_route is not None:
@@ -125,12 +145,22 @@ class ContestadorLoopEngine:
 
     def set_checklist_from_markdown(self, markdown_text: str) -> dict[str, Any]:
         state = self.get_state()
+        if state.get("last_verdict") == "STATE_CORRUPT":
+            return state
+        resumable = state.get('status') == 'PAUSED' and state.get('last_verdict') not in {
+            'MAX_TURNS_REACHED','NO_PROGRESS','ACCEPTANCE_REVIEW_REQUIRED','COST_LIMIT_REACHED','LEGACY_UNVERIFIED','PREFLIGHT_BLOCKED','RECOVERY_REQUIRED'}
+        if state.get('status') == 'RUNNING' or resumable or self._task and not self._task.done():
+            return state
         enforce = bool(state.get("evidence_rule_enabled", True))
         parsed = parse_checklist_markdown(
             markdown_text,
             enforce_evidence=enforce,
             workspace_path=state.get("workspace_path"),
         )
+        for it in parsed:
+            if it.checked:
+                it.checked=False
+                it.status="UNVERIFIED_CLAIM"
         state["checklist"] = [it.to_dict() for it in parsed]
         rejected = sum(1 for it in parsed if it.status == "REJECTED_NO_EVIDENCE")
         if rejected:
@@ -145,6 +175,8 @@ class ContestadorLoopEngine:
 
     def attach_research_context(self, findings_markdown: str) -> dict[str, Any]:
         state = self.get_state()
+        if state.get("last_verdict") == "STATE_CORRUPT":
+            return state
         state["research_context"] = (findings_markdown or "").strip()
         state["last_message"] = "Contexto de Perplexity / Deep Research vinculado al próximo turno del bucle."
         self.store.set_state("loop_state", state)
@@ -154,13 +186,14 @@ class ContestadorLoopEngine:
         self,
         objective_override: str | None = None,
         geo_route_override: str | None = None,
+        turn_override: int | None = None,
     ) -> dict[str, Any]:
         """Compila el prompt completo (Sitios 1 + 2 + Ruta GEO + Checklist + Deep Research) para Iniciar o Copiar objetivo."""
         state = self.get_state()
         obj = objective_override if objective_override is not None else state.get("objective", "")
         route = geo_route_override if geo_route_override is not None else state.get("geo_route", "AUTO_SAFE")
         enforce = bool(state.get("evidence_rule_enabled", True))
-        turn_idx = max(int(state.get("current_turn", 0)), 1)
+        turn_idx = turn_override if turn_override is not None else max(int(state.get("current_turn", 0)), 1)
 
         geo_plan = self.geo_router.resolve_execution_plan(
             selected_route=route,
@@ -193,100 +226,107 @@ class ContestadorLoopEngine:
         }
 
     async def start_loop(
-        self,
-        *,
-        objective: str,
-        workspace_path: str | None = None,
-        geo_route: str | None = None,
-        checklist_markdown: str | None = None,
-        evidence_rule_enabled: bool | None = None,
-        max_turns: int = 6,
-        authorization_gates: list[str] | None = None,
-        wait_for_completion: bool = False,
-        model_id: str | None = None,
-        reviewer_id: str | None = None,
-        review_role: str | None = None,
+        self, *, objective: str, workspace_path: str | None = None,
+        geo_route: str | None = None, checklist_markdown: str | None = None,
+        evidence_rule_enabled: bool | None = None, max_turns: int = 20,
+        authorization_gates: list[str] | None = None, wait_for_completion: bool = False,
+        model_id: str | None = None, reviewer_id: str | None = None,
+        review_role: str | None = None, paid_budget_usd: float | None = None,
     ) -> dict[str, Any]:
-        """🚀 Iniciar: arranca una nueva ejecución gobernada del bucle."""
-        if self._task and not self._task.done():
-            self._stop_requested = True
-            self._pause_event.set()
-            await asyncio.sleep(0.05)
-
-        state = self.update_preferences(
-            workspace_path=workspace_path,
-            geo_route=geo_route,
-            evidence_rule_enabled=evidence_rule_enabled,
-            objective=objective,
-            authorization_gates=authorization_gates,
-            model_id=model_id,
-            reviewer_id=reviewer_id,
-            review_role=review_role,
-        )
-
-        if checklist_markdown is not None and checklist_markdown.strip():
-            state = self.set_checklist_from_markdown(checklist_markdown)
-        elif not state.get("checklist") and "- [" in (objective or ""):
-            state = self.set_checklist_from_markdown(objective)
-
-        # Verificar pre-vuelo de gate GEO (ej. CODE manual sin gate o RED_REVIEW)
-        pre_plan = self.geo_router.resolve_execution_plan(
-            selected_route=state["geo_route"],
-            objective=objective,
-            turn_index=1,
-            authorization_gates=state.get("authorization_gates", []),
-        )
-        run_id = f"run_{uuid.uuid4().hex[:10]}"
-        session_id = await self.opencode.create_session(
-            title=f"Contestador {run_id}: {objective[:40]}",
-            model_id=state.get("selected_model"),
-        )
-
-        state.update(
-            {
-                "run_id": run_id,
-                "session_id": session_id,
-                "current_turn": 0,
-                "max_turns": max(1, min(int(max_turns), 500)),
-                "active_phase": pre_plan["active_phase"],
-                "risk_level": pre_plan["risk"],
-                "last_activity": time.time(),
-                "last_heartbeat": time.time(),
-            }
-        )
-
-        if pre_plan["requires_gate"] and not pre_plan["gate_satisfied"] and not pre_plan["escalated_to_red"]:
-            state["status"] = "AWAITING_GATE"
-            state["last_verdict"] = "AWAITING_GEO_GATE"
-            state["last_message"] = (
-                f"La ruta {pre_plan['effective_route']} exige autorización literal `{pre_plan['required_gate_token']}`. "
-                "Añádela o usa AUTO_SAFE."
-            )
-            self.store.set_state("loop_state", state)
-            self.store.log_event("GATE_REQUIRED", state["last_message"], pre_plan)
-            return state
-
-        state["status"] = "RUNNING"
-        state["last_verdict"] = "RUNNING"
-        state["last_message"] = f"Bucle iniciado ({run_id}) con ruta GEO {pre_plan['effective_route']}."
-        self.store.set_state("loop_state", state)
-        self.store.log_event("LOOP_STARTED", state["last_message"], {"run_id": run_id, "geo": pre_plan["effective_route"]})
-
-        self._stop_requested = False
-        self._pause_event.set()
-        self._task = asyncio.create_task(self._run_worker(run_id))
-
+        async with self._start_lock:
+            if self._task and not self._task.done():
+                return self.get_state()
+            if not self.store.acquire_run():
+                return self.get_state()
+            try:
+                previous = self.get_state()
+                if previous.get("inflight_turn") or previous.get("last_verdict") in {"RECOVERY_REQUIRED", "STATE_CORRUPT"}:
+                    self.store.release_run()
+                    return previous  # Interrupted remote action must be reconciled, never replayed blindly.
+                state = self.update_preferences(
+                    workspace_path=workspace_path, geo_route=geo_route or "AUTO_SAFE",
+                    evidence_rule_enabled=True, objective=objective,
+                    authorization_gates=authorization_gates or [], model_id=model_id,
+                    reviewer_id="flint-40b-free", review_role=review_role, for_new_run=True,
+                )
+                paid = state.get("selected_model") == COMMANDCODE_MODEL
+                if paid and not valid_paid_budget(paid_budget_usd):
+                    raise ValueError("CommandCode requires explicit reported-cost stop threshold 0 < USD <= 1 for this run")
+                if not paid and paid_budget_usd is not None:
+                    raise ValueError("Paid budget is only supported for the exact authorized CommandCode model")
+                ws = Path(state["workspace_path"]).expanduser().resolve()
+                old_identity=previous.get("workspace_identity") or {}
+                if old_identity.get("kind")=="git-worktree" and str(ws)==old_identity.get("workspace"):
+                    raise ValueError("Select the original project for a new run; previous isolated candidate remains intact")
+                if not ws.is_dir() or ws == Path.home() or ws == Path(ws.anchor) or ws == self.settings.project_root.resolve():
+                    raise ValueError("Select an existing, separate project directory")
+                text = checklist_markdown or (objective if "- [" in objective else "")
+                items = parse_checklist_markdown(text, enforce_evidence=True, workspace_path=str(ws))
+                if not items:
+                    items = [ChecklistItem(id="chk-01", text=objective)]
+                # Imported checked claims are not trusted. Each run has its own acceptance contract.
+                for it in items:
+                    it.checked = False
+                    it.status = "PENDING"
+                    it.evidence = ""
+                    it.rejection_reason = ""
+                raw = [it.to_dict() for it in items]
+                run_id=f"run_{uuid.uuid4().hex[:10]}"
+                ws, identity = await prepare_workspace(ws,self.settings.project_root,run_id)
+                if not any("::pytest=" in item["text"] for item in raw):
+                    testsdir=ws/"tests"
+                    candidates=sorted({*testsdir.rglob("test_*.py"),*testsdir.rglob("*_test.py")}) if testsdir.is_dir() else []
+                    if 0<len(candidates)<=50:
+                        raw.append(ChecklistItem(id=f"chk-auto-{len(raw)+1}",text="Existing technical regression (not proof of objective) ::pytest=tests").to_dict())
+                checks = freeze_checks(ws, raw)
+                state.update(run_id=run_id, session_id="", workspace_path=str(ws), workspace_identity=identity,
+                             checklist=raw, acceptance_checks=checks, current_turn=0, inflight_turn=None,
+                             research_context="", max_turns=max(1,min(int(max_turns),200)),
+                             last_activity=time.time(), last_heartbeat=time.time(), status="PAUSED",
+                             last_verdict="PREFLIGHT", last_message="Checking real OpenCode", evidence_rule_enabled=True, reviewer_id="independent-checks",
+                             consecutive_no_progress=0, last_reply="", last_model="", last_cost=0,
+                             paid_budget_usd=paid_budget_usd if paid else None, reported_cost_total_usd=0.0,
+                             budget_threshold_reached=False, run_model=state.get("selected_model"), last_transport_receipt=None, receipt_ledger_version=1)
+                self.store.set_state("loop_state", state)
+                geo = self.geo_router.resolve_execution_plan(selected_route=state["geo_route"],objective=objective,
+                        turn_index=1,authorization_gates=state.get("authorization_gates",[]))
+                if geo.get("risk") == "RED" or (geo.get("requires_gate") and not geo.get("gate_satisfied")):
+                    state.update(status="AWAITING_GATE",last_verdict="AWAITING_GEO_GATE",last_message="Authorization gate must be resolved before execution.")
+                    self.store.set_state("loop_state",state)
+                    self.store.release_run()
+                    return state
+                state["selected_model"] = await self.executor.preflight(ws, state.get("selected_model"), **({"allow_paid":True} if paid else {}))
+                state["run_model"] = state["selected_model"]
+                if paid and state["run_model"] != COMMANDCODE_MODEL:
+                    raise ValueError("Paid model identity changed during preflight")
+                state.update(status="RUNNING",last_verdict="RUNNING",last_message="Real OpenCode, CommandCode explicit reported-cost threshold, no schedule." if paid else "Real OpenCode, FREE_STRICT, no schedule.")
+                self.store.set_state("loop_state",state)
+                self._stop_requested=False
+                self._pause_event.set()
+                self._task=asyncio.create_task(self._run_worker(state["run_id"]))
+            except CorruptStateError:
+                self.store.release_run()
+                return self.get_state()
+            except (ValueError, RuntimeError, OSError, asyncio.TimeoutError) as exc:
+                state=self.get_state()
+                if state.get("last_verdict") == "STATE_CORRUPT":
+                    self.store.release_run()
+                    return state
+                state.update(status="STOPPED",last_verdict="PREFLIGHT_BLOCKED",last_message=str(exc),inflight_turn=None)
+                self.store.set_state("loop_state",state)
+                self.store.release_run()
+                return state
+            except BaseException:
+                self.store.release_run()
+                raise
         if wait_for_completion:
             await self._task
-            return self.get_state()
-        # Ceder brevemente el event loop para que el turno 1 arranque de inmediato
-        await asyncio.sleep(0.05)
         return self.get_state()
 
     async def pause_loop(self) -> dict[str, Any]:
         """⏸ Pausar."""
         state = self.get_state()
-        if state.get("status") == "RUNNING":
+        if state.get("status") == "RUNNING" and self._task and not self._task.done():
             self._pause_event.clear()
             state["status"] = "PAUSED"
             state["last_message"] = "Bucle en pausa. Pulsa Reanudar para continuar desde el último turno verificado."
@@ -295,236 +335,217 @@ class ContestadorLoopEngine:
         return state
 
     async def resume_loop(self) -> dict[str, Any]:
-        """▶ Reanudar."""
         state = self.get_state()
-        if state.get("status") == "PAUSED":
-            # Si se pausó por agotar el presupuesto de turnos, ampliarlo para que pueda seguir.
-            if state.get("last_verdict") == "MAX_TURNS_REACHED":
-                state["max_turns"] = int(state.get("max_turns", 6)) + 100
-            state["status"] = "RUNNING"
-            state["last_message"] = "Bucle reanudado."
-            self.store.set_state("loop_state", state)
+        if state.get("status") != "PAUSED":
+            return state
+        if state.get("inflight_turn") and (not self._task or self._task.done()) or state.get("last_verdict") == "RECOVERY_REQUIRED":
+            return state
+        if state.get("last_verdict") in {"MAX_TURNS_REACHED", "NO_PROGRESS", "ACCEPTANCE_REVIEW_REQUIRED", "COST_LIMIT_REACHED"}:
+            return state  # Explicit new budget/acceptance needed; never silently expand.
+        if self._task and not self._task.done():
+            state.update(status="RUNNING",last_message="Resumed")
+            self.store.set_state("loop_state",state)
             self._pause_event.set()
-            if self._task is None or self._task.done():
-                run_id = state.get("run_id") or f"run_{uuid.uuid4().hex[:10]}"
-                state["run_id"] = run_id
-                self.store.set_state("loop_state", state)
-                self._stop_requested = False
-                self._task = asyncio.create_task(self._run_worker(run_id))
-            self.store.log_event("LOOP_RESUMED", state["last_message"], {"run_id": state.get("run_id")})
+        elif self.store.acquire_run():
+            try:
+                paid = state.get("run_model",state.get("selected_model")) == COMMANDCODE_MODEL
+                if state.get("selected_model") != state.get("run_model",state.get("selected_model")) or (paid and (not valid_paid_budget(state.get("paid_budget_usd")) or not valid_receipt_cost(state.get("reported_cost_total_usd")) or state["reported_cost_total_usd"]>=state["paid_budget_usd"])):
+                    raise ValueError("Cannot resume changed model or exhausted/unauthorized budget")
+                await self.executor.preflight(Path(state["workspace_path"]),state["selected_model"], **({"allow_paid":True} if paid else {}))
+            except (RuntimeError, ValueError, OSError, asyncio.TimeoutError) as exc:
+                state.update(status="STOPPED",last_verdict="PREFLIGHT_BLOCKED",last_message=str(exc))
+                self.store.set_state("loop_state",state)
+                self.store.release_run()
+                return state
+            state.update(status="RUNNING",last_message="Resumed from verified turn boundary")
+            self.store.set_state("loop_state",state)
+            self._stop_requested=False
+            self._pause_event.set()
+            self._task=asyncio.create_task(self._run_worker(state["run_id"]))
         return state
 
     async def stop_loop(self) -> dict[str, Any]:
-        """⏹ Detener."""
-        self._stop_requested = True
+        state=self.get_state()
+        if state.get("last_verdict") == "STATE_CORRUPT":
+            return state
+        if state.get("status")=="RUNNING" and (not self._task or self._task.done()):
+            return state
+        self._stop_requested=True
         self._pause_event.set()
-        state = self.get_state()
-        session_id = state.get("session_id", "")
-        if session_id:
-            await self.opencode.abort_session(session_id)
         if self._task and not self._task.done():
             self._task.cancel()
             try:
                 await self._task
             except asyncio.CancelledError:
                 pass
-        state["status"] = "STOPPED"
-        state["last_message"] = "Bucle detenido manualmente."
-        self.store.set_state("loop_state", state)
-        self.store.log_event("LOOP_STOPPED", state["last_message"], {"run_id": state.get("run_id")})
+        state=self.get_state()
+        if state.get("inflight_turn"):
+            state.update(status="STOPPED",last_verdict="RECOVERY_REQUIRED",last_message="Turn interrupted. Inspect workspace and reconcile before starting again.")
+        else:
+            state.update(status="STOPPED",last_message="Stopped at safe turn boundary")
+        self.store.set_state("loop_state",state)
         return state
 
-    async def heartbeat_check(self) -> None:
-        """El revisor comprueba periódicamente si el ejecutor está atascado y lo guía."""
-        state = self.get_state()
-        if state.get("status") != "RUNNING" or not state.get("session_id"):
-            return
-        now = time.time()
-        last_activity = float(state.get("last_activity") or 0)
-        last_heartbeat = float(state.get("last_heartbeat") or 0)
-        if now - last_activity < 90 or now - last_heartbeat < 90:
-            return
+    def acknowledge_recovery(self, confirmation: str) -> dict[str, Any]:
+        state=self.get_state()
+        if confirmation!="RECONCILED_WORKSPACE" or state.get("last_verdict")!="RECOVERY_REQUIRED":
+            raise ValueError("Inspect workspace and explicitly confirm reconciliation")
+        if self._task and not self._task.done() or not self.store.acquire_run():
+            raise ValueError("Executor still active")
+        try:
+            self.store.log_event("RECOVERY_ACKNOWLEDGED","User confirmed workspace reconciliation",{"run_id":state.get("run_id"),"inflight_turn":state.get("inflight_turn")})
+            state.update(status="STOPPED",inflight_turn=None,last_verdict="RECOVERY_ACKNOWLEDGED",last_message="Recovery acknowledged; new run only on explicit start.")
+            self.store.set_state("loop_state",state)
+            return state
+        finally:
+            self.store.release_run()
 
-        geo_plan = self.compile_full_objective()["geo_plan"]
-        summary = await self.reviewer.review_turn(
-            assistant_reply="HEARTBEAT: el ejecutor lleva más de 90 s sin registrar un turno nuevo. Orienta el siguiente paso.",
-            geo_plan=geo_plan,
-            reconciliation={"verified_count": 0, "pending_count": len(state.get("checklist", [])), "rejected_count": 0, "rejected_items": []},
-            evidence_rule_enabled=bool(state.get("evidence_rule_enabled", True)),
-        )
-        guidance = (
-            f"[HEARTBEAT DEL REVISOR {state.get('reviewer_id')} · ROL {state.get('review_role')}]\n"
-            f"{summary.get('summary', '')}\n"
-            "Si estás esperando una herramienta o un resultado ambiguo, decide con evidencia real y continúa; "
-            "si hay un bloqueo, descríbelo explícitamente para detener el bucle de forma segura."
-        )
-        ok = await self.opencode.inject_guidance(state["session_id"], guidance)
-        state["last_heartbeat"] = now
-        state["last_activity"] = now
-        state["last_message"] = f"Heartbeat del revisor inyectado ({'OK' if ok else 'sin respuesta'})."
-        self.store.set_state("loop_state", state)
-        self.store.log_event("REVIEWER_HEARTBEAT", state["last_message"], {"run_id": state.get("run_id"), "injected": ok})
+    async def heartbeat_check(self) -> None:
+        # Never submit a second request while an executor may be running.
+        state=self.get_state()
+        if state.get("status") == "RUNNING" and self._task and not self._task.done():
+            state["last_heartbeat"]=time.time()
+            self.store.set_state("loop_state",state)
 
     @staticmethod
     def _model_failed(reply: str) -> bool:
-        text = (reply or "").lower()
-        markers = (
-            "free usage limit",
-            "usage limit",
-            "doesn't have opencode go",
-            "model not found",
-            "authentication token is invalid",
-            "unauthorized",
-            "provider.auth",
-            "rate limit",
-            "429",
-            "402",
-        )
-        return any(marker in text for marker in markers)
-
-    async def _send_with_flow(
-        self,
-        state: dict[str, Any],
-        compiled: dict[str, Any],
-        prompt_to_send: str,
-        checklist_objs: list[ChecklistItem],
-        geo_plan: dict[str, Any],
-    ) -> dict[str, Any]:
-        """Ejecuta el turno gratis primero y cae a la cadena barata si el modelo falla."""
-        flow = self.settings.load_json_config("model_flow.json")
-        primary = state.get("selected_model") or geo_plan["recommended_model"]
-        chain = [primary] + [m for m in flow.get("executor_chain", []) if m != primary]
-        result: dict[str, Any] = {}
-        for candidate in chain:
-            result = await self.opencode.send_turn(
-                session_id=state.get("session_id", ""),
-                system_prompt=compiled["system_prompt"],
-                user_prompt=prompt_to_send,
-                model_id=candidate,
-                geo_phase=geo_plan["active_phase"],
-                workspace_path=state.get("workspace_path", self.settings.workspace_path),
-                checklist_items=checklist_objs,
-            )
-            if not self._model_failed(result.get("reply", "")):
-                if candidate != primary:
-                    state["selected_model"] = candidate
-                    state["last_message"] = f"Modelo conmutado a {candidate} por falta de cuota del anterior."
-                    self.store.set_state("loop_state", state)
-                    self.store.log_event("MODEL_FALLBACK", state["last_message"], {"model": candidate})
-                return result
-        return result
+        # Real provider errors are validated from CLI events. Do not treat
+        # implementation discussion or code mentioning HTTP 429 as a failure.
+        first = (reply or "").lstrip().lower().splitlines()
+        if not first:
+            return False
+        return first[0].startswith(("free usage limit", "usage limit", "model not found",
+            "authentication token is invalid", "unauthorized", "provider.auth:", "rate limit:",
+            "http error 429", "http error 402"))
 
     async def _run_worker(self, run_id: str) -> None:
-        next_continuation_prompt: str | None = None
-        while not self._stop_requested:
-            await self._pause_event.wait()
-            if self._stop_requested:
-                break
+        try:
+            while not self._stop_requested:
+                await self._pause_event.wait()
+                state=self.get_state()
+                if state.get("run_id") != run_id or state.get("status") != "RUNNING":
+                    return
+                paid = state.get("run_model",state.get("selected_model")) == COMMANDCODE_MODEL
+                if state.get("selected_model") != state.get("run_model",state.get("selected_model")):
+                    raise RuntimeError("Run model identity changed")
+                if state.get("receipt_ledger_version") == 1:
+                    ledger = self.store.list_transport_receipts(run_id)
+                    ledger_total = sum(r["cost"] for r in ledger)
+                    if (state.get("inflight_turn") or len(ledger) != state["current_turn"]
+                            or not valid_receipt_cost(state.get("reported_cost_total_usd"))
+                            or abs(ledger_total - state["reported_cost_total_usd"]) > 1e-10):
+                        state.update(status="STOPPED", last_verdict="RECOVERY_REQUIRED",
+                                     last_message="Transport receipt ledger and state disagree; reconcile before dispatch.")
+                        self.store.set_state("loop_state",state)
+                        return
+                if paid:
+                    if not valid_paid_budget(state.get("paid_budget_usd")) or not valid_receipt_cost(state.get("reported_cost_total_usd")):
+                        raise RuntimeError("Paid authorization or cost records invalid")
+                    if state["reported_cost_total_usd"] >= state["paid_budget_usd"]:
+                        state.update(status="PAUSED",last_verdict="COST_LIMIT_REACHED",last_message="Reported-cost threshold reached; no new model turn.",budget_threshold_reached=True)
+                        self.store.set_state("loop_state",state)
+                        return
+                turn=int(state["current_turn"])+1
+                if turn>int(state["max_turns"]):
+                    state.update(status="PAUSED",last_verdict="MAX_TURNS_REACHED",last_message="Budget exhausted. No silent expansion.")
+                    self.store.set_state("loop_state",state)
+                    return
+                plan=self.compile_full_objective(turn_override=turn)["geo_plan"]
+                if plan.get("risk")=="RED" or (plan.get("requires_gate") and not plan.get("gate_satisfied")):
+                    state.update(status="AWAITING_GATE",last_verdict="AWAITING_GEO_GATE",last_message="Blocked by GEO gate")
+                    self.store.set_state("loop_state",state)
+                    return
+                ws=Path(state["workspace_path"]).resolve()
+                checks=state["acceptance_checks"]
+                protected=sorted({name for c in checks for name in c.get("protected",{})})
+                before=await verify_checks(ws,checks)
+                before_sig=await asyncio.to_thread(progress_signature,ws)
+                current=self.get_state()
+                if current.get("status")=="PAUSED":
+                    continue
+                if current.get("status")!="RUNNING" or current.get("run_id")!=run_id:
+                    return
+                state=current
+                prompt=(self.compile_full_objective(turn_override=turn)["compiled_prompt"] +
+                        "\nWork only in this project. No external actions, no publication, no credentials. "
+                        "Use actual file tools. Do not edit independent tests or their configuration. "
+                        "Contestador runs acceptance checks independently. Claims of success do not count. If the objective has no mapped acceptance, implement the requested scope then propose concrete independent acceptance cases during VALIDATE. "
+                        "If a check fails, repair implementation; if blocked report BLOCKED. "
+                        "\nLatest verified checks: "+str(before)+"\nPrevious turn: "+state.get("last_reply","")[-5000:])
+                phase=plan["active_phase"]
+                if state["geo_route"]=="AUTO_SAFE" and "CODE" in plan["pipeline"]:
+                    phase = "AUDIT" if turn==1 else "PLAN" if turn==2 else "CODE" if turn%2 else "VALIDATE"
+                    prompt += "\nEnforced autonomous phase: "+phase
 
-            state = self.get_state()
-            if state.get("run_id") != run_id or state.get("status") not in {"RUNNING"}:
-                break
-
-            turn_num = int(state.get("current_turn", 0)) + 1
-            max_turns = int(state.get("max_turns", 6))
-            if turn_num > max_turns:
-                state["status"] = "PAUSED"
-                state["last_verdict"] = "MAX_TURNS_REACHED"
-                state["last_message"] = f"Alcanzado el límite de seguridad de {max_turns} turnos. Pulsa Reanudar si deseas ampliar."
-                self.store.set_state("loop_state", state)
-                break
-
-            state["current_turn"] = turn_num
-            self.store.set_state("loop_state", state)
-
-            compiled = self.compile_full_objective()
-            geo_plan = compiled["geo_plan"]
-            enforce_ev = compiled["evidence_rule_enabled"]
-            checklist_objs = [ChecklistItem(**raw) for raw in state.get("checklist", [])]
-
-            prompt_to_send = (
-                f"{next_continuation_prompt}\n\n{compiled['compiled_prompt']}"
-                if next_continuation_prompt
-                else compiled["compiled_prompt"]
-            )
-
-            turn_res = await self._send_with_flow(state, compiled, prompt_to_send, checklist_objs, geo_plan)
-
-            reply_text = turn_res["reply"]
-            reconciliation = reconcile_checklist_with_evidence(
-                existing_items=checklist_objs,
-                assistant_output=reply_text,
-                enforce_evidence=enforce_ev,
-                workspace_path=state.get("workspace_path"),
-            )
-
-            review = await self.reviewer.review_turn(
-                assistant_reply=reply_text,
-                geo_plan=geo_plan,
-                reconciliation=reconciliation,
-                evidence_rule_enabled=enforce_ev,
-            )
-
-            auto_cont = bool(review["should_auto_continue"]) and not self._stop_requested
-            self.store.add_turn(
-                run_id=run_id,
-                turn_number=turn_num,
-                geo_route=geo_plan["effective_route"],
-                geo_phase=geo_plan["active_phase"],
-                model_used=turn_res["model_used"],
-                prompt_sent=prompt_to_send,
-                assistant_reply=reply_text,
-                auto_continue_sent=auto_cont,
-                stop_reason="" if auto_cont else review["verdict"],
-            )
-            state["last_activity"] = time.time()
-
-            self.store.add_review(
-                run_id=run_id,
-                turn_number=turn_num,
-                reviewer_model=review["reviewer_model"],
-                verdict=review["verdict"],
-                risk_level=review["risk_level"],
-                verified_count=review["verified_count"],
-                pending_count=review["pending_count"],
-                rejected_count=review["rejected_count"],
-                summary=review["summary"],
-                details={
-                    "rejected_items": reconciliation.get("rejected_items", []),
-                    "geo_phase": geo_plan["active_phase"],
-                    "transport": turn_res["mode"],
-                },
-            )
-
-            # Refrescar estado por si el usuario pulsó Pausar o Detener mientras respondía el modelo
-            latest = self.get_state()
-            latest["checklist"] = [it.to_dict() for it in reconciliation["items"]]
-            latest["active_phase"] = geo_plan["active_phase"]
-            latest["risk_level"] = review["risk_level"]
-            latest["last_model"] = turn_res["model_used"]
-            latest["last_verdict"] = review["verdict"]
-            latest["last_message"] = review["summary"]
-
-            if self._stop_requested or latest.get("status") == "STOPPED":
-                latest["status"] = "STOPPED"
-                self.store.set_state("loop_state", latest)
-                break
-
-            if latest.get("status") == "PAUSED":
-                self.store.set_state("loop_state", latest)
-                next_continuation_prompt = review.get("auto_continue_message") or "<continúa>"
-                continue
-
-            if not auto_cont:
-                if review["verdict"] in {"PASS_COMPLETE", "PASS_SINGLE_TURN"}:
-                    latest["status"] = "COMPLETED"
-                elif review["verdict"] in {"AWAITING_GEO_GATE", "HALT_RED_REVIEW"}:
-                    latest["status"] = "AWAITING_GATE"
-                else:
-                    latest["status"] = "STOPPED"
-                self.store.set_state("loop_state", latest)
-                break
-
-            self.store.set_state("loop_state", latest)
-            next_continuation_prompt = review["auto_continue_message"]
-            await asyncio.sleep(0.15)
+                # Persist the reservation BEFORE invoking a real agent. A crash is indeterminate.
+                state.update(inflight_turn=turn,current_turn=turn,active_phase=phase,last_activity=time.time())
+                self.store.set_state("loop_state",state)
+                result=await self.executor.send(ws,state["selected_model"],prompt,run_id,turn,
+                                               phase not in {"CODE","BUILD"},protected, **({"allow_paid":True} if paid else {}))
+                cost=result.get("cost")
+                if not valid_receipt_cost(cost) or (not paid and cost != 0):
+                    raise RuntimeError("Unconfirmed or unauthorized cost receipt")
+                self.store.record_transport_receipt(run_id, turn, result)
+                latest_cost=self.get_state()
+                if latest_cost.get("run_id")!=run_id or latest_cost.get("inflight_turn")!=turn:
+                    raise RuntimeError("Run identity changed before receipt")
+                total=latest_cost.get("reported_cost_total_usd",0.0)+cost
+                latest_cost.update(reported_cost_total_usd=total,last_cost=cost,
+                    budget_threshold_reached=bool(paid and total>=latest_cost["paid_budget_usd"]),
+                    last_transport_receipt={"turn":turn,"session_id":result["session_id"],"cost":cost,"model":result["model_used"]})
+                self.store.set_state("loop_state",latest_cost)
+                receipt=await verify_checks(ws,checks)
+                after_sig=await asyncio.to_thread(progress_signature,ws)
+                latest=self.get_state()
+                if latest.get("run_id")!=run_id:
+                    raise RuntimeError("Run identity changed")
+                verified=0
+                for item in latest["checklist"]:
+                    verdict=receipt.get(item["id"],{"ok":False,"detail":"No acceptance"})
+                    item.update(checked=verdict["ok"],evidence=verdict["detail"],status="VERIFIED_WITH_EVIDENCE" if verdict["ok"] else "PENDING")
+                    verified+=int(verdict["ok"])
+                all_verified=bool(checks) and verified==len(checks)
+                independent=any(c["kind"]=="pytest" for c in checks)
+                completed=all_verified and independent and (phase=="VALIDATE" or state["geo_route"]!="AUTO_SAFE" and phase in {"CODE","BUILD"})
+                blocked=bool(self._model_failed(result["reply"])) or result["reply"].lstrip().upper().startswith("BLOCKED")
+                no_progress = int(latest.get("consecutive_no_progress",0))+1 if before==receipt and before_sig is not None and before_sig==after_sig and phase in {"CODE","BUILD","VALIDATE"} else 0
+                verdict="PASS_COMPLETE" if completed else "CONTINUE"
+                if blocked: verdict="AGENT_BLOCKED"
+                elif phase=="VALIDATE" and any(c["kind"]=="manual" for c in checks) and all(receipt[c["id"]]["ok"] for c in checks if c["kind"]!="manual"):
+                    verdict="ACCEPTANCE_REVIEW_REQUIRED"
+                elif all_verified and not independent: verdict="ACCEPTANCE_REVIEW_REQUIRED"
+                elif state["geo_route"]=="AUTO_SAFE" and "CODE" not in plan["pipeline"] and turn>=len(plan["pipeline"]):
+                    verdict="ACCEPTANCE_REVIEW_REQUIRED"
+                elif paid and latest.get("budget_threshold_reached") and not completed: verdict="COST_LIMIT_REACHED"
+                elif no_progress>=6: verdict="NO_PROGRESS"
+                complete=verdict=="PASS_COMPLETE"
+                cont=verdict=="CONTINUE"
+                self.store.add_turn(run_id,turn,plan["effective_route"],phase,result["model_used"],prompt,result["reply"],cont,verdict if not cont else "")
+                self.store.add_review(run_id,turn,"independent-checks",verdict,plan.get("risk","GREEN"),verified,len(checks)-verified,0,
+                                      f"{verified}/{len(checks)} independently checked; {verdict}",
+                                      {"checks":receipt,"transport":result["mode"],"session_id":result["session_id"],"cost":result["cost"]})
+                latest.update(inflight_turn=None,last_activity=time.time(),session_id=result["session_id"],
+                              last_model=result["model_used"],last_cost=result["cost"],last_reply=result["reply"][-6000:],
+                              last_verdict=verdict,last_message=f"{verified}/{len(checks)} checks; {verdict}",
+                              consecutive_no_progress=no_progress)
+                if self._stop_requested:
+                    latest["status"]="STOPPED"
+                elif complete:
+                    latest["status"]="COMPLETED"
+                elif not cont:
+                    latest["status"]="PAUSED" if verdict in {"NO_PROGRESS","ACCEPTANCE_REVIEW_REQUIRED","COST_LIMIT_REACHED"} else "STOPPED"
+                self.store.set_state("loop_state",latest)
+                if not cont or self._stop_requested:
+                    return
+                await asyncio.sleep(.15)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            state=self.get_state()
+            if state.get("last_verdict") == "STATE_CORRUPT":
+                return
+            state.update(status="STOPPED",last_verdict="RECOVERY_REQUIRED" if state.get("inflight_turn") else "EXECUTOR_ERROR",
+                         last_message=f"Execution unconfirmed: {type(exc).__name__}: {exc}")
+            self.store.set_state("loop_state",state)
+        finally:
+            self.store.release_run()

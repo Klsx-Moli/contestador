@@ -12,7 +12,7 @@ def test_contestador_self_bindings_are_100_percent_bound():
     assert report["ok"] is True, f"Bindings rotos o sueltos: {report}"
     assert report["broken"] == 0
     assert report["unbound"] == 0
-    assert report["bound"] == 24
+    assert report["bound"] == 26
     assert report["coverage_pct"] == 100.0
     assert "exit=0" in report["evidence_line"]
 

@@ -9,13 +9,15 @@ import asyncio
 import time
 
 import httpx
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .. import __version__
+from ..autonomous import COMMANDCODE_MODEL, FREE_MODEL
 from ..checklist_evidence import parse_checklist_markdown
-from ..model_catalog import build_catalog
 from ..config import Settings
 from ..geo_router import GeoRouter
 from ..integrations.launchers import prepare_external_launch
@@ -33,6 +35,7 @@ class LoopStartRequest(BaseModel):
     checklist_markdown: str | None = None
     evidence_rule_enabled: bool | None = None
     max_turns: int = 6
+    paid_budget_usd: float | None = Field(default=None, gt=0, le=1, strict=True, allow_inf_nan=False)
     authorization_gates: list[str] = Field(default_factory=list)
     wait_for_completion: bool = False
     model_id: str | None = None
@@ -97,15 +100,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Contestador Control Plane API",
-        version="1.1.0",
+        version=__version__,
         description="Bucle auto-continue OpenCode/Hermes + Regla de Evidencia [x] + Rutas GEO + UI Binder + Perplexity Deep Research",
     )
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1","localhost","[::1]","testserver"])
+
+    @app.middleware("http")
+    async def mutation_guard(request: Request, call_next):
+        if request.method not in {"GET","HEAD","OPTIONS"}:
+            origin=request.headers.get("origin")
+            if origin and origin not in {f"http://{request.headers.get('host')}",f"https://{request.headers.get('host')}"}:
+                return JSONResponse(status_code=403,content={"detail":"Foreign origin blocked"})
+            if request.url.path not in {"/api/loop/start","/api/loop/pause","/api/loop/resume","/api/loop/stop"} and (engine._start_lock.locked() or engine._task and not engine._task.done()):
+                return JSONResponse(status_code=409,content={"detail":"Run active; configuration locked"})
+        return await call_next(request)
 
     app.state.settings = cfg
     app.state.store = store
@@ -125,11 +133,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/health")
     async def api_health() -> dict[str, Any]:
-        return {"ok": True, "service": "contestador", "version": "1.1.0"}
+        return {"ok": True, "service": "contestador", "version": __version__, "instance_root": str(cfg.project_root.resolve()), "executor_binary_present": bool(engine.executor.binary()), "executor_inference": "NOT_CHECKED_BY_HEALTH"}
 
     @app.get("/api/opencode-shim/global/health")
     async def api_opencode_shim_health() -> dict[str, Any]:
-        return {"healthy": True, "version": "1.1.0-contestador-shim"}
+        return {"healthy": False, "mode":"REMOVED_UNSAFE_SHIM"}
 
     @app.get("/api/live")
     async def api_live_messages() -> dict[str, Any]:
@@ -168,44 +176,48 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/models/tree")
     async def api_models_tree() -> dict[str, Any]:
-        cached = getattr(app.state, "models_tree_cache", None)
-        now = time.monotonic()
-        if cached and now - cached[0] < 60:
-            return {"ok": True, **cached[1]}
-        live: list[dict[str, Any]] = []
+        cached=getattr(app.state,"models_tree_cache",None)
+        now=time.monotonic()
+        if cached and now-cached[0]<60:
+            return {"ok":True,**cached[1]}
         try:
-            async with httpx.AsyncClient(timeout=4.0, auth=engine.opencode._auth()) as http:
-                response = await asyncio.wait_for(
-                    http.get(f"{cfg.opencode_url}/api/model"), timeout=6.0
-                )
-            if response.status_code == 200:
-                live = response.json().get("data", [])
-        except Exception:
-            live = []
-        catalog = await asyncio.to_thread(build_catalog, cfg.project_root, live)
-        app.state.models_tree_cache = (now, catalog)
-        return {"ok": True, **catalog}
+            available=await engine.executor.catalog(cfg.project_root)
+        except (OSError,ValueError,RuntimeError,asyncio.TimeoutError):
+            available=[]
+        free=[m for m in available if FREE_MODEL.fullmatch(m)]
+        providers=[{"id":"opencode","label":"OpenCode FREE • detected","kind":"models",
+                    "models":[{"id":m,"name":m.split("/",1)[1],"tag":"free / detected","efforts":[]} for m in free]}]
+        if COMMANDCODE_MODEL in available:
+            providers.append({"id":"commandcode","label":"CommandCode • paid opt-in","kind":"models",
+                "models":[{"id":COMMANDCODE_MODEL,"name":"DeepSeek V4.1 Flash","tag":"requires per-run USD threshold","efforts":[]}]})
+        data={"default":cfg.load_json_config("free_models.json").get("default_model"),"providers":providers,"live":bool(available)}
+        app.state.models_tree_cache=(now,data)
+        return {"ok":True,**data}
 
     @app.get("/api/state")
     async def api_get_state() -> dict[str, Any]:
         loop_state = engine.get_state()
         free_models = cfg.load_json_config("free_models.json")
+        cache=getattr(app.state,"models_tree_cache",None)
+        detected=(cache[1]["providers"][0]["models"] if cache else [])
         return {
             "ok": True,
             "loop": loop_state,
             "turns": store.list_turns(run_id=loop_state.get("run_id") or None, limit=25),
+            "transport_receipts": store.list_transport_receipts(loop_state.get("run_id") or None),
             "reviews": store.list_reviews(limit=10),
             "research": store.list_research(limit=8),
             "geo_routes": geo_router.routes,
             "default_geo_route": geo_router.default_route,
             "default_model": free_models.get("default_model"),
-            "free_models": free_models.get("models", []),
+            "free_models": detected,
+            "model_catalog_status": "DETECTED" if detected else "NOT_CHECKED_OR_UNAVAILABLE",
             "reviewer": {
                 **(free_models.get("reviewer", {}) or {}),
                 "id": loop_state.get("reviewer_id") or (free_models.get("reviewer", {}) or {}).get("id", "flint-40b-free"),
                 "review_role": loop_state.get("review_role", "general"),
             },
-            "reviewers": engine.reviewer.REVIEWERS,
+            "reviewers": {"independent-checks": "Independent acceptance checks"},
             "review_roles": engine.reviewer.REVIEW_ROLES,
             "perplexity": pplx_bridge.status_summary(),
         }
@@ -222,12 +234,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             checklist_markdown=req.checklist_markdown,
             evidence_rule_enabled=req.evidence_rule_enabled,
             max_turns=req.max_turns,
+            paid_budget_usd=req.paid_budget_usd,
             authorization_gates=req.authorization_gates,
             wait_for_completion=req.wait_for_completion,
             model_id=req.model_id,
             reviewer_id=req.reviewer_id,
         )
-        return {"ok": True, "loop": state, "turns": store.list_turns(run_id=state.get("run_id") or None, limit=25)}
+        return {"ok": state.get("status") not in {"STOPPED","AWAITING_GATE","RECOVERY_REQUIRED"}, "loop": state, "turns": store.list_turns(run_id=state.get("run_id") or None, limit=25)}
 
     @app.post("/api/loop/pause")
     async def api_loop_pause() -> dict[str, Any]:
@@ -244,19 +257,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         state = await engine.stop_loop()
         return {"ok": True, "loop": state}
 
+    @app.post("/api/loop/reconcile")
+    async def api_reconcile(req: dict[str, Any]) -> dict[str, Any]:
+        try:
+            state=engine.acknowledge_recovery(str(req.get("confirmation","")))
+        except ValueError as exc:
+            raise HTTPException(409,str(exc))
+        return {"ok":True,"loop":state}
+
     @app.post("/api/model/select")
     async def api_select_model(req: dict[str, Any]) -> dict[str, Any]:
         model_id = str(req.get("model_id", "")).strip()
         if not model_id:
             raise HTTPException(status_code=400, detail="model_id requerido")
-        state = engine.update_preferences(model_id=model_id)
-        switched = False
-        if state.get("session_id"):
-            switched = await engine.opencode.switch_model(state["session_id"], model_id)
-        state["last_message"] = f"Modelo seleccionado: {model_id}" + (" (aplicado a la sesión)" if switched else "")
-        store.set_state("loop_state", state)
-        store.log_event("MODEL_SELECTED", state["last_message"], {"model_id": model_id, "switched": switched})
-        return {"ok": True, "selected_model": state.get("selected_model"), "switched": switched}
+        try:
+            model_id=engine.executor.model_ref(model_id,allow_paid=True)
+        except ValueError as exc:
+            raise HTTPException(400,str(exc))
+        state=engine.update_preferences(model_id=model_id)
+        return {"ok":True,"selected_model":state.get("selected_model"),"switched":False}
 
     @app.post("/api/workspace")
     async def ui_focus_workspace_and_update(req: WorkspaceRequest) -> dict[str, Any]:
@@ -271,16 +290,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/reviewer/select")
     async def api_select_reviewer(req: dict[str, Any]) -> dict[str, Any]:
-        reviewer_id = str(req.get("reviewer_id", "")).strip()
-        review_role = req.get("review_role")
-        result = engine.reviewer.set_reviewer(reviewer_id, review_role)
-        if result.get("ok"):
-            state = engine.get_state()
-            state["reviewer_id"] = reviewer_id
-            if review_role:
-                state["review_role"] = review_role
-            store.set_state("loop_state", state)
-        return {"ok": result.get("ok"), "reviewer": result, "loop": engine.get_state()}
+        return {"ok":True,"reviewer":{"id":"independent-checks","label":"Independent acceptance checks"},
+                "loop":engine.get_state()}
 
     @app.post("/api/validate")
     async def api_validate_system() -> dict[str, Any]:
@@ -361,16 +372,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/checklist/rule")
     async def api_set_evidence_rule(req: EvidenceRuleRequest) -> dict[str, Any]:
-        state = engine.update_preferences(evidence_rule_enabled=req.enabled)
-        msg = (
-            "Regla activa en 3 sitios (Sistema · Bucle · Web): cada ítem pasa a [x] solo con evidencia."
-            if req.enabled
-            else "Regla estricta de evidencia pausada temporalmente."
-        )
-        state["last_message"] = msg
-        store.set_state("loop_state", state)
-        store.log_event("EVIDENCE_RULE_TOGGLED", msg, {"enabled": req.enabled})
-        return {"ok": True, "evidence_rule_enabled": req.enabled, "loop": state}
+        if not req.enabled:
+            raise HTTPException(400,"Independent verification cannot be disabled in autonomous mode")
+        state=engine.update_preferences(evidence_rule_enabled=True)
+        return {"ok":True,"evidence_rule_enabled":True,"loop":state}
 
     @app.post("/api/checklist/items")
     async def api_update_checklist(req: ChecklistUpdateRequest) -> dict[str, Any]:
@@ -388,8 +393,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 enforce_evidence=enforce,
                 workspace_path=state.get("workspace_path"),
             )
-            state["checklist"] = [i.to_dict() for i in items]
-            store.set_state("loop_state", state)
         else:
             items_raw = state.get("checklist", [])
             re_md = "\n".join(
@@ -403,7 +406,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 workspace_path=state.get("workspace_path"),
             )
 
-        verified = [i.to_dict() for i in items if i.checked]
+        verified = []  # Syntax inspection is not independent proof.
+        for item in items:
+            if item.checked:
+                item.checked=False
+                item.status="UNVERIFIED_CLAIM"
         rejected = [i.to_dict() for i in items if i.status == "REJECTED_NO_EVIDENCE"]
         pending = [i.to_dict() for i in items if not i.checked]
         return {

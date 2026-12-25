@@ -14,6 +14,11 @@ let seenTurns = new Set()
 let seenReviews = new Set()
 let seenLive = new Set()
 let firstLoad = true
+let draftGoalDirty = false
+let draftWorkspaceDirty = false
+const COMMANDCODE_MODEL = "commandcode/deepseek/deepseek-v4.1-flash"
+goalInput.addEventListener("input", () => { draftGoalDirty = true })
+$("workspace").addEventListener("input", () => { draftWorkspaceDirty = true })
 
 const STATUS_LABEL = {
   IDLE: "Detenido",
@@ -105,23 +110,26 @@ function renderState(data) {
   playButton.textContent = running ? "⏸" : "▶"
   playButton.classList.toggle("running", running)
 
-  goalInput.value = loop.objective || goalInput.value
+  if (!draftGoalDirty && document.activeElement !== goalInput) goalInput.value = loop.objective || goalInput.value
   $("goal-label").textContent = loop.objective ? `Objetivo actual: ${loop.objective.slice(0, 300)}${loop.objective.length > 300 ? "…" : ""}` : "Objetivo actual: ninguno"
 
   const checked = (loop.checklist || []).filter((i) => i.checked).length
   $("exec-live").textContent = `Ejecutor: ${status} · run ${loop.run_id || "—"} · ${loop.active_phase || "—"} · turno ${loop.current_turn || 0}/${loop.max_turns || 6} · evidencia ${checked}/${(loop.checklist || []).length} · ${loop.last_verdict || ""}`
 
+  if (loop.paid_budget_usd != null) $("exec-live").textContent += ` · coste registrado $${Number(loop.reported_cost_total_usd || 0).toFixed(4)} / umbral $${loop.paid_budget_usd} (no tope de factura)`
+  if (loop.last_verdict === "RECOVERY_REQUIRED") $("exec-live").textContent += " · posible coste pendiente de reconciliar"
+  if (loop.last_verdict === "STATE_CORRUPT") $("exec-live").textContent = "RECOVERY_REQUIRED: estado corrupto; coste desconocido. No se ejecutarán nuevos turnos."
   const lastReview = (data.reviews || []).find((r) => r.run_id === loop.run_id)
   $("review-live").textContent = lastReview ? `Revisor: ${lastReview.reviewer_model} · ${lastReview.verdict} · ${lastReview.summary?.slice(0, 160) || ""}` : "Revisor: sin revisión aún"
   $("review-report").textContent = lastReview ? `Última revisión: ${lastReview.summary?.slice(0, 180) || ""}` : "Última revisión: ninguna"
 
-  if (loop.workspace_path && document.activeElement !== $("workspace")) $("workspace").value = loop.workspace_path
+  if (!draftWorkspaceDirty && loop.workspace_path && document.activeElement !== $("workspace")) $("workspace").value = loop.workspace_path
   // No pisar una selección recién hecha por el usuario mientras se guarda en el servidor.
   if (loop.selected_model && Date.now() - localModelAt > 5000 && modelIdInput.value !== loop.selected_model) {
     setModelDisplay(loop.selected_model, loop.selected_model)
   }
   if (loop.reviewer_id && Date.now() - localReviewerAt > 5000 && reviewerIdInput.value !== loop.reviewer_id) {
-    setReviewerDisplay(loop.reviewer_id, loop.reviewer_id)
+    setReviewerDisplay("independent-checks", "Pruebas independientes")
   }
   if (loop.review_role && [...reviewRoleSelect.options].some((o) => o.value === loop.review_role)) reviewRoleSelect.value = loop.review_role
   if (loop.geo_route) {
@@ -130,9 +138,12 @@ function renderState(data) {
     document.querySelectorAll("#route-grid button").forEach((b) => b.classList.toggle("active", b.dataset.route === geoRoute))
   }
 
+  playButton.disabled = status === "RECOVERY_REQUIRED"
+  $("start").disabled = status === "RECOVERY_REQUIRED"
   $("pause").disabled = status !== "RUNNING"
-  $("resume").disabled = status !== "PAUSED"
-  $("stop").disabled = ["IDLE", "STOPPED", "COMPLETED"].includes(status)
+  $("resume").disabled = status !== "PAUSED" || ["RECOVERY_REQUIRED","NO_PROGRESS","MAX_TURNS_REACHED","ACCEPTANCE_REVIEW_REQUIRED","COST_LIMIT_REACHED"].includes(loop.last_verdict)
+  $("reconcile-run").hidden = loop.last_verdict !== "RECOVERY_REQUIRED"
+  $("stop").disabled = ["IDLE", "STOPPED", "COMPLETED", "RECOVERY_REQUIRED"].includes(status)
 }
 
 function renderNewActivity(data) {
@@ -161,6 +172,7 @@ let localReviewerAt = 0
 function setModelDisplay(value, label) {
   modelIdInput.value = value
   $("model-trigger").textContent = `MODELO: ${label || value}`
+  $("paid-budget-panel").hidden = value !== COMMANDCODE_MODEL
 }
 
 function setReviewerDisplay(value, label) {
@@ -222,7 +234,7 @@ async function loadCatalog() {
           const label = document.createElement("button")
           label.type = "button"
           label.className = "model-label"
-          label.innerHTML = `<span>${model.name}</span><span class="model-tag">${model.tag || ""}</span>`
+          label.textContent = model.name + " " + (model.tag || "")
           item.appendChild(label)
           const efforts = [...(model.efforts || [])].sort((a, b) => order.indexOf(a) - order.indexOf(b))
           if (efforts.length) {
@@ -282,12 +294,13 @@ async function loadCatalog() {
     }
 
     buildPicker("model-menu", chooseModel)
-    buildPicker("reviewer-menu", (value, label) => selectReviewer(value, label))
+    setReviewerDisplay("independent-checks", "Pruebas independientes")
+    $("reviewer-trigger").disabled = true
     if (!$("reviewer-menu").childElementCount) {
       await renderReviewerFallback()
     }
     if (!modelIdInput.value && data.default) chooseModel(data.default, data.default)
-    if (!reviewerIdInput.value) selectReviewer("flint-40b-free", "Local determinista", true)
+    setReviewerDisplay("independent-checks", "Pruebas independientes")
   } catch (e) {
     $("model-hint").textContent = `Catálogo no disponible: ${e.message}`
     await renderReviewerFallback()
@@ -356,7 +369,7 @@ function renderModelFallback(models, defaultModel) {
     const label = document.createElement("button")
     label.type = "button"
     label.className = "model-label"
-    label.innerHTML = `<span>${model.name || model.id}</span><span class="model-tag">${model.cost_tier || "free"}</span>`
+          label.textContent = model.name + " " + (model.tag || "")
     item.appendChild(label)
     if (efforts.length) {
       const effortsBox = document.createElement("div")
@@ -458,6 +471,11 @@ async function start() {
   const prefix = $("expert-router").checked ? "Aplica el protocolo expert-technique-router (U01–U24).\n\n" : ""
   let modelId = modelIdInput.value || null
   if (modelId && !$("reasoning").checked) modelId = modelId.replace(/#max$/, "")
+  const paidBudget = modelId === COMMANDCODE_MODEL ? Number($("paid-budget").value) : null
+  if (modelId === COMMANDCODE_MODEL && (!Number.isFinite(paidBudget) || paidBudget <= 0 || paidBudget > 1)) {
+    errorEl.textContent = "Introduce un umbral USD explícito para CommandCode (0 < umbral <= 1)."
+    return
+  }
   try {
     const result = await post("/api/loop/start", {
       objective: prefix + goal,
@@ -467,10 +485,13 @@ async function start() {
       reviewer_id: reviewerIdInput.value,
       review_role: reviewRoleSelect.value,
       evidence_rule_enabled: $("evidence-rule").checked,
-      max_turns: 200,
+      max_turns: Number($("turn-budget")?.value || 20),
+      paid_budget_usd: paidBudget,
+      checklist_markdown: $("extra-input")?.value || undefined,
       wait_for_completion: false,
     })
-    addLine(`Iniciado: ${goal}`, "message")
+    if (result.loop?.status === "RUNNING" || result.loop?.status === "COMPLETED") { draftGoalDirty = false; draftWorkspaceDirty = false; $("paid-budget").value = "" }
+    addLine("Estado: " + result.loop?.status + " - " + (result.loop?.last_message || ""), "message")
     addLine(`Ruta ${geoRoute} · modelo ${modelId || "automático"} · revisor ${reviewerIdInput.value} (${reviewRoleSelect.value})`, "message")
     renderState(result)
     setTimeout(loadState, 400)
@@ -709,3 +730,12 @@ loadCatalog()
 loadState()
 loadLive()
 setInterval(() => { loadState(); loadLive(); loadReviewFeed() }, 2000)
+
+$("reconcile-run").addEventListener("click", async () => {
+  if (!confirm("Confirma que has inspeccionado el proyecto y que no queda un agente anterior trabajando. No se repetira automaticamente el turno dudoso.")) return;
+  try { const r = await post("/api/loop/reconcile", {confirmation:"RECONCILED_WORKSPACE"}); renderState(r); }
+  catch(e) { errorEl.textContent=e.message; }
+});
+$("evidence-rule").checked = true;
+$("evidence-rule").disabled = true;
+reviewRoleSelect.disabled = true;

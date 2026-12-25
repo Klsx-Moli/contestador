@@ -246,5 +246,5 @@
       "specialty": "GOAT bajo coste divergencia"
     }
   ],
-  "default_model": "opencode/subq-savant-1.4-free#max"
+  "default_model": "opencode/deepseek-v4.1-flash-free"
 }

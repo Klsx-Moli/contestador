@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "contestador"
-version = "1.1.0"
+version = "1.2.0rc3"
 description = "Orquestador autónomo de bucle auto-continue para OpenCode y Hermes con regla estricta de evidencia [x], rutas GEO activas por defecto, verificación UI Binder e integración Perplexity + Deep Research."
 readme = "README.md"
 requires-python = ">=3.10"

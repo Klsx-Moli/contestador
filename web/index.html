@@ -144,6 +144,10 @@
 
     <div class="card">
       <h2>3. Extras (checklist, evidencia y Deep Research)</h2>
+      <button id="reconcile-run" data-uibinder-id="reconcile-run" hidden>Confirmar recuperación revisada</button>
+      <label for="turn-budget">Límite de turnos (sin ampliación automática)</label><input id="turn-budget" type="number" min="1" max="200" value="20">
+      <div id="paid-budget-panel" hidden><label for="paid-budget">CommandCode: umbral de coste registrado USD (por ejecución, máximo 1 USD; no es un tope de factura)</label><input id="paid-budget" type="number" min="0.01" max="1" step="0.01" placeholder="Ej. 0.10"><p>El modelo usa la cuenta conectada; se detiene antes de otro turno si el total observado alcanza el umbral. Sin recargas ni fallback automático.</p></div>
+      <p>Checks de aceptación: - [ ] Crear archivo ::file=ruta ; - [ ] Validar comportamiento ::pytest=tests/test_aceptacion.py (debe existir antes de iniciar). Sin pruebas independientes no se declara completado.</p>
       <label for="extra-input">Texto / checklist / consulta</label>
       <textarea id="extra-input" placeholder="Pega aquí una checklist en Markdown o una consulta de investigación"></textarea>
       <div class="row" style="margin-top:10px">
@@ -170,6 +174,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=20261211e"></script>
+  <script src="/app.js?v=20261225-recovery-rc3"></script>
 </body>
 </html>
